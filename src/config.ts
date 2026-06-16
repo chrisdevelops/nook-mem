@@ -7,7 +7,6 @@ export const CONFIG_DEFAULTS: Record<string, unknown> = {
   "query.weights.recency": 0.3,
   "query.hop_decay": 0.5,
   "query.default_limit": 20,
-  "suggest.windows": ["same-day", "next-day"],
   "chunk.budget_tokens": 3000,
   "purge.default_days": 30,
   "backup.dest": null, // derived from XDG data home when unset

@@ -1,42 +1,9 @@
-import type { Config } from "../config";
 import type { Context } from "../context";
 import { createEdge } from "../edges";
 import { UserError } from "../errors";
-import { HEALTH_KINDS } from "../kinds";
 import type { Db } from "../sqlite";
 
 type Candidate = { src: string; dst: string; score: number; reason: string };
-
-/** Calendar-day distance on occurred_at→created_at, canonical a.id < b.id. */
-function temporalCandidates(db: Db, windows: string[]): Candidate[] {
-  const marks = HEALTH_KINDS.map(() => "?").join(", ");
-  const day = (alias: string) =>
-    `julianday(date(COALESCE(${alias}.occurred_at, ${alias}.created_at)))`;
-  const rows = db.all(
-    `SELECT a.id AS src, b.id AS dst,
-            CAST(ABS(${day("b")} - ${day("a")}) AS INTEGER) AS day_diff
-     FROM nodes a
-     JOIN nodes b ON a.id < b.id AND a.kind != b.kind
-     WHERE a.kind IN (${marks}) AND b.kind IN (${marks})
-       AND a.deleted_at IS NULL AND b.deleted_at IS NULL
-       AND ABS(${day("b")} - ${day("a")}) <= 1
-     ORDER BY a.id, b.id`,
-    ...HEALTH_KINDS,
-    ...HEALTH_KINDS
-  );
-  const out: Candidate[] = [];
-  for (const r of rows) {
-    const window = (r.day_diff as number) === 0 ? "same-day" : "next-day";
-    if (!windows.includes(window)) continue;
-    out.push({
-      src: r.src as string,
-      dst: r.dst as string,
-      score: window === "same-day" ? 1.0 : 0.5,
-      reason: `temporal-proximity:${window}`,
-    });
-  }
-  return out;
-}
 
 /** Tag overlap between live nodes; score scales with the overlap count. */
 function sharedTagCandidates(db: Db): Candidate[] {
@@ -140,15 +107,8 @@ function hasEdge(db: Db, a: string, b: string): boolean {
   );
 }
 
-export function suggestCommand(
-  db: Db,
-  ctx: Context,
-  config: Config,
-  limit?: number
-): unknown {
-  const windows = config.get("suggest.windows") as string[];
+export function suggestCommand(db: Db, ctx: Context, limit?: number): unknown {
   const candidates = [
-    ...temporalCandidates(db, windows),
     ...sharedTagCandidates(db),
     ...ftsSimilarityCandidates(db),
   ];

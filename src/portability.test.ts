@@ -129,14 +129,31 @@ describe("Item 9 — stats / export / import / backup", () => {
 
   it("T9.2c suggestion state round-trips: rejected pairs never re-propose on the copy", async () => {
     const ctx = makeTestContext();
-    await seedStandardGraph(ctx); // meal <id:6> / symptom <id:7> same day
+    await seedStandardGraph(ctx); // FTS pair (<id:3>,<id:8>): "safekeep"+"milestone"
+    // a second, shared-tag pair so the backlog has more than the one we reject
+    const add = async (args: string[]) =>
+      JSON.parse((await runCommand(["add", ...args], ctx)).stdout);
+    await add([
+      "note",
+      "--title",
+      "Garden irrigation plan",
+      "--tag",
+      "topic/garden",
+    ]);
+    await add([
+      "note",
+      "--title",
+      "Greenhouse layout",
+      "--tag",
+      "topic/garden",
+    ]);
     await runCommand(["suggest"], ctx);
     const pending = JSON.parse(
       (await runCommand(["suggest", "review"], ctx)).stdout
     ) as Array<{ src: string; dst: string }>;
     expect(pending.length).toBeGreaterThanOrEqual(2);
-    // reject the meal↔symptom pair, leave the rest pending
-    await runCommand(["suggest", "reject", testId(6), testId(7)], ctx);
+    // reject the FTS pair, leave the shared-tag pair pending
+    await runCommand(["suggest", "reject", testId(3), testId(8)], ctx);
 
     const exported = (await runCommand(["export"], ctx)).stdout;
     const ctx2 = makeTestContext();
@@ -162,7 +179,7 @@ describe("Item 9 — stats / export / import / backup", () => {
       (await runCommand(["suggest", "review"], ctx2)).stdout
     ) as Array<{ src: string; dst: string }>;
     const pair = copyPending.find(
-      (s) => s.src === testId(6) && s.dst === testId(7)
+      (s) => s.src === testId(3) && s.dst === testId(8)
     );
     expect(pair).toBeUndefined();
   });

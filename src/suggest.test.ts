@@ -3,84 +3,6 @@ import { runCommand } from "./run-command";
 import { makeTestContext, seedStandardGraph, testId } from "./testing";
 
 describe("Item 13 — suggester (suggest / review / accept / reject)", () => {
-  it("T13.1 cross-kind health pair within the same-day window is proposed", async () => {
-    const ctx = makeTestContext();
-    await seedStandardGraph(ctx); // meal <id:6> 08:00, symptom <id:7> 14:00 same day
-
-    const res = await runCommand(["suggest"], ctx);
-    expect(res.exitCode).toBe(0);
-    expect(JSON.parse(res.stdout).created).toBeGreaterThanOrEqual(1);
-
-    const pending = JSON.parse(
-      (await runCommand(["suggest", "review"], ctx)).stdout
-    ) as Array<{ src: string; dst: string; reason: string; score: number }>;
-    const pair = pending.find(
-      (s) => s.src === testId(6) && s.dst === testId(7) // canonical src < dst
-    );
-    expect(pair).toBeDefined();
-    expect(pair!.reason).toContain("same-day");
-  });
-
-  it("T13.2 same-kind proximity excluded; next-day in, two-days-later out", async () => {
-    const ctx = makeTestContext();
-    const add = async (args: string[]) =>
-      JSON.parse((await runCommand(["add", ...args], ctx)).stdout);
-    const lunch = await add([
-      "meal",
-      "--title",
-      "Lunch",
-      "--payload",
-      '{"items":["soup"]}',
-      "--occurred-at",
-      "2026-01-01T12:00:00.000Z",
-    ]);
-    const dinner = await add([
-      "meal",
-      "--title",
-      "Dinner",
-      "--payload",
-      '{"items":["pasta"]}',
-      "--occurred-at",
-      "2026-01-01T19:00:00.000Z",
-    ]);
-    const nextDay = await add([
-      "symptom",
-      "--title",
-      "Bloating",
-      "--payload",
-      '{"name":"bloating"}',
-      "--occurred-at",
-      "2026-01-02T09:00:00.000Z",
-    ]);
-    const farOut = await add([
-      "symptom",
-      "--title",
-      "Fatigue",
-      "--payload",
-      '{"name":"fatigue"}',
-      "--occurred-at",
-      "2026-01-03T09:00:00.000Z",
-    ]);
-
-    await runCommand(["suggest"], ctx);
-    const pending = JSON.parse(
-      (await runCommand(["suggest", "review"], ctx)).stdout
-    ) as Array<{ src: string; dst: string; reason: string }>;
-    const pairs = pending.map((s) => `${s.src}|${s.dst}`);
-
-    // meal↔meal same-day adjacency is daily noise — never proposed
-    expect(pairs).not.toContain(`${lunch.id}|${dinner.id}`);
-    // meal → next-day symptom is in the window
-    const next = pending.find(
-      (s) => s.src === dinner.id && s.dst === nextDay.id
-    );
-    expect(next!.reason).toContain("next-day");
-    // two days out is beyond the configured windows
-    expect(pairs).not.toContain(`${dinner.id}|${farOut.id}`);
-    // symptom↔symptom next-day is same-kind too
-    expect(pairs).not.toContain(`${nextDay.id}|${farOut.id}`);
-  });
-
   it("T13.3 shared-tag overlap proposes the pair and names the tag", async () => {
     const ctx = makeTestContext();
     const add = async (args: string[]) =>
@@ -119,7 +41,7 @@ describe("Item 13 — suggester (suggest / review / accept / reject)", () => {
     expect(
       pending.find((s) => s.src === a.id && s.dst === b.id)!.reason
     ).toContain("shared-tags:story/crows");
-    // no tag overlap, no temporal/health angle → not a candidate
+    // no tag overlap, no FTS overlap → not a candidate
     expect(pairs.filter((p) => p.includes(untagged.id))).toEqual([]);
     // soft-deleted nodes are not candidates
     expect(pairs.filter((p) => p.includes(gone.id))).toEqual([]);
@@ -205,17 +127,18 @@ describe("Item 13 — suggester (suggest / review / accept / reject)", () => {
     ).suggestions_pending;
     expect(before).toBeGreaterThanOrEqual(1);
 
-    // canonical row is (<id:6>, <id:7>); accept with the arguments reversed
+    // canonical row is the FTS pair (<id:3>, <id:8>) — titles share
+    // "safekeep"+"milestone"; accept with the arguments reversed
     const res = await runCommand(
-      ["suggest", "accept", testId(7), testId(6)],
+      ["suggest", "accept", testId(8), testId(3)],
       ctx
     );
     expect(res.exitCode).toBe(0);
     const accepted = JSON.parse(res.stdout);
     expect(accepted.status).toBe("accepted");
     expect(accepted.edge).toEqual({
-      src: testId(6),
-      dst: testId(7),
+      src: testId(3),
+      dst: testId(8),
       rel: "relates_to",
       weight: 1.0,
       origin: "suggested",
@@ -226,7 +149,7 @@ describe("Item 13 — suggester (suggest / review / accept / reject)", () => {
       (await runCommand(["suggest", "review"], ctx)).stdout
     ) as Array<{ src: string; dst: string }>;
     expect(
-      pending.find((s) => s.src === testId(6) && s.dst === testId(7))
+      pending.find((s) => s.src === testId(3) && s.dst === testId(8))
     ).toBeUndefined();
     const after = JSON.parse(
       (await runCommand(["stats"], ctx)).stdout
@@ -235,11 +158,11 @@ describe("Item 13 — suggester (suggest / review / accept / reject)", () => {
 
     // the edge is real and re-running suggest does not re-propose the pair
     const edges = JSON.parse(
-      (await runCommand(["get", testId(6), "--with-edges"], ctx)).stdout
+      (await runCommand(["get", testId(3), "--with-edges"], ctx)).stdout
     ).edges;
     expect(edges.out).toContainEqual(
       expect.objectContaining({
-        dst: testId(7),
+        dst: testId(8),
         rel: "relates_to",
         origin: "suggested",
       })
@@ -249,7 +172,7 @@ describe("Item 13 — suggester (suggest / review / accept / reject)", () => {
       (await runCommand(["suggest", "review"], ctx)).stdout
     ) as Array<{ src: string; dst: string }>;
     expect(
-      again.find((s) => s.src === testId(6) && s.dst === testId(7))
+      again.find((s) => s.src === testId(3) && s.dst === testId(8))
     ).toBeUndefined();
 
     // unknown pair → NOT_FOUND
@@ -265,11 +188,11 @@ describe("Item 13 — suggester (suggest / review / accept / reject)", () => {
     const ctx = makeTestContext();
     await seedStandardGraph(ctx);
     await runCommand(["suggest"], ctx);
-    // the pair gets linked manually after the suggestion was computed
-    await runCommand(["link", testId(6), testId(7), "relates_to"], ctx);
+    // the FTS pair (<id:3>, <id:8>) gets linked manually after suggest ran
+    await runCommand(["link", testId(3), testId(8), "relates_to"], ctx);
 
     const res = await runCommand(
-      ["suggest", "accept", testId(6), testId(7)],
+      ["suggest", "accept", testId(3), testId(8)],
       ctx
     );
 
@@ -282,7 +205,7 @@ describe("Item 13 — suggester (suggest / review / accept / reject)", () => {
       (await runCommand(["suggest", "review"], ctx)).stdout
     ) as Array<{ src: string; dst: string }>;
     expect(
-      pending.find((s) => s.src === testId(6) && s.dst === testId(7))
+      pending.find((s) => s.src === testId(3) && s.dst === testId(8))
     ).toBeUndefined();
   });
 
@@ -291,15 +214,15 @@ describe("Item 13 — suggester (suggest / review / accept / reject)", () => {
     await seedStandardGraph(ctx);
     await runCommand(["suggest"], ctx);
 
-    // reject with reversed arguments — canonical row is (<id:6>, <id:7>)
+    // reject with reversed arguments — canonical row is the FTS pair (<id:3>, <id:8>)
     const res = await runCommand(
-      ["suggest", "reject", testId(7), testId(6)],
+      ["suggest", "reject", testId(8), testId(3)],
       ctx
     );
     expect(res.exitCode).toBe(0);
     expect(JSON.parse(res.stdout)).toEqual({
-      src: testId(6),
-      dst: testId(7),
+      src: testId(3),
+      dst: testId(8),
       status: "rejected",
     });
 
@@ -310,10 +233,11 @@ describe("Item 13 — suggester (suggest / review / accept / reject)", () => {
       (await runCommand(["suggest", "review"], ctx)).stdout
     ) as Array<{ src: string; dst: string }>;
     expect(
-      pending.find((s) => s.src === testId(6) && s.dst === testId(7))
+      pending.find((s) => s.src === testId(3) && s.dst === testId(8))
     ).toBeUndefined();
+    // <id:8> has no seed edges, so a rejected pair must leave it edge-free
     const edges = JSON.parse(
-      (await runCommand(["get", testId(6), "--with-edges"], ctx)).stdout
+      (await runCommand(["get", testId(8), "--with-edges"], ctx)).stdout
     ).edges;
     expect(edges.out).toEqual([]);
     expect(edges.in).toEqual([]);

@@ -279,7 +279,7 @@ export async function runCommand(
       ) => {
         const limit = parseLimit(opts.limit);
         if (action === undefined) {
-          withDb((db) => suggestCommand(db, ctx, config, limit))();
+          withDb((db) => suggestCommand(db, ctx, limit))();
         } else if (action === "review") {
           withDb((db) => suggestReviewCommand(db, limit))();
         } else if (action === "accept" || action === "reject") {
