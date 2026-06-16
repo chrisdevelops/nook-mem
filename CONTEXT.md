@@ -9,23 +9,30 @@ The structural type of a node — its payload schema, status vocabulary, and mac
 _Avoid_: type, category, schema (alone)
 
 **Tag**:
-Free vocabulary attached to a node. Topics, domains, and hierarchies (`story/<slug>/…`) live here, not in kinds.
+Free vocabulary attached to a node. Topics, domains, and hierarchies (`topic/<slug>/…`) live here, not in kinds.
 
-**Mood**:
-A point-in-time self-report of overall wellbeing: a single 1–5 valence rating (1 = awful, 5 = great) plus optional feeling labels. The rating answers "how good or bad was I doing"; _which_ feeling (sad, anxious, irritated) is a label, never a different number.
-_Avoid_: emotion (as the node), feeling (as the node)
+The kind set is deliberately small (6) — a shared filing vocabulary for agent memory, not a tracker. Structural meaning lives in edges and tags; kinds are filing guidance. (This repo is a fork that stripped the original health/finance tracker kinds — see `docs/SPEC_FORK.md`.)
 
-**Sleep**:
-One night's sleep, attributed to the morning it ended (`occurred_at` = wake time) so it sits temporally adjacent to the day it affects. Duration is its identity; quality is a 1–5 rating.
+**Note**:
+The freeform capture primitive. Title + body + tags + edges carry everything; the payload is empty. When in doubt, it's a note.
+_Avoid_: memo, entry (as the node)
 
-**Activity**:
-A physical activity session (hike, run, climb) identified by a canonical lowercase name. Effort and enjoyment are independent 1–5 axes — a brutal, glorious hike scores high on both.
-_Avoid_: workout, exercise (as the node)
+**Idea**:
+An anchor node for a thought pursued over time, with a `raw → exploring → committed → shelved` lifecycle (`shelved` is terminal). Fragments are `note`s linked `part_of` → the anchor; never edit the anchor's body — add linked notes instead.
+_Avoid_: project, task (those tracker kinds were removed)
 
-**Medication**:
-An ongoing medication regimen — one node per regimen, with an `active|stopped` lifecycle and start/stop dates. Individual doses taken are never nodes; adherence logging is out of scope.
-_Avoid_: prescription, drug, dose (as the node)
+**Insight**:
+A distilled claim, linked `derived_from` → its source(s), with an optional `confidence`. The promotion target: what repetition or explicit capture turns raw notes/sources into.
+_Avoid_: fact, conclusion (as the node)
 
-**Measurement**:
-A point-in-time scalar reading of a named metric (water intake, weight) — one generic kind whose `metric` field is vocabulary, so new scalars never require new grammar. Mood, sleep, and activity are NOT measurements; they have distinct payload shapes and are kinds of their own.
-_Avoid_: metric (for the node itself), reading, datapoint
+**Source**:
+Provenance for external material — `source_type` is one of youtube/podcast/article/conversation, plus optional url/author/published*at. The trust-weighting premise (local sources over web search) rests on this structured origin.
+\_Avoid*: link, reference (as the node — `references` is an edge)
+
+**Doc**:
+Durable project knowledge: a spec, decision, runbook, or reference (`doc_type`), optionally scoped to a `project_slug`.
+_Avoid_: note (a doc is durable and typed; a note is freeform)
+
+**Chunk**:
+A segment of a `source`, linked `part_of` → it, carrying its `position`. CLI-created when a source body is ingested, for FTS granularity; recall dedups chunks back to the parent document.
+_Avoid_: fragment, passage (as the node)

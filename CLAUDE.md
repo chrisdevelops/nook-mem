@@ -4,7 +4,11 @@ Agent-agnostic memory layer: one SQLite database accessed through a `mem` CLI, s
 
 This project uses Bun. Tests run with Vitest: `bun run test`. Typecheck: `bun run typecheck`.
 
-The product spec is `docs/SPEC.md`; its contract-test companion is `docs/TDD.md`.
+This repo is a fork of `nook-kb` that strips the health/finance tracker down to a 6-kind
+agent-memory layer (`note`, `idea`, `insight`, `source`, `doc`, `chunk`). The authoritative
+spec is `docs/SPEC_FORK.md`, executed in phases under `docs/fork/`. The original tracker
+`SPEC.md`/`TDD.md` are archived in `docs/archive/` for historical reference only — do not use
+them to guide work.
 
 For the development workflow, see docs/agents/workflow.md.
 

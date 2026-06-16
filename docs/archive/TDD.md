@@ -1,3 +1,10 @@
+> **⚠️ ARCHIVED — the contract-test companion to the original `nook-kb` tracker `SPEC.md`
+> (23 kinds + reports). It does NOT reflect the `nook-mem` fork (6-kind agent-memory layer,
+> no reports). Do NOT use it to guide implementation — see [`../SPEC_FORK.md`](../SPEC_FORK.md)
+> and [`../fork/README.md`](../fork/README.md). Kept only as a record of the original design.**
+
+---
+
 # TDD: Nook Memory — Contract Test Specification
 
 Status: Draft for review (amended 2026-06-10 to match SPEC second review round)
@@ -16,7 +23,7 @@ Scope: Phase 1 + pure-function contracts. Phase 2 ranking/suggestion tests are d
 ```typescript
 type Context = {
   dbPath: string;
-  clock: () => Date;        // test: starts 2026-01-01T00:00:00.000Z, +1s per call
+  clock: () => Date; // test: starts 2026-01-01T00:00:00.000Z, +1s per call
   generateId: () => string; // test: sequential TEST ULIDs (below)
 };
 ```
@@ -35,7 +42,12 @@ These shapes are the agent-facing API. Removing, renaming, retyping, or changing
 - Errors: single JSON object to **stderr**, nothing to stdout:
 
 ```json
-{ "error": { "code": "VALIDATION_FAILED", "message": "payload/amount must be number" } }
+{
+  "error": {
+    "code": "VALIDATION_FAILED",
+    "message": "payload/amount must be number"
+  }
+}
 ```
 
 Codes (closed set, extend via amendment): `VALIDATION_FAILED`, `NOT_FOUND`, `UNKNOWN_KIND`, `UNKNOWN_REL`, `INVALID_STATUS`, `DUPLICATE_EDGE`, `INVALID_ARGS`, `SYSTEM`.
@@ -66,40 +78,40 @@ Returned by `add`, `get`, `update`:
 
 ### 2.3 Other command responses (stdout, exit 0)
 
-| Command | Shape |
-|---|---|
-| `delete` | `{ "id", "deleted_at" }` |
-| `restore` | `{ "id", "deleted_at": null }` |
-| `purge` | `{ "purged": n }` |
-| `link` | `{ "src", "dst", "rel", "weight", "origin" }` |
-| `unlink` | `{ "src", "dst", "rel", "removed": true }` |
-| `tag` / `untag` | `{ "id", "tags": [...] }` (full tag set after the operation) |
-| `query` | JSON array of `{ "id", "kind", "title", "snippet", "score", "hops", "via" }`. FTS seeds carry `hops:0`, `via:null`; hop-expanded hits carry `hops ≥ 1`, `snippet:null`, and `via`: array of `"<src> -<rel>-> <dst>"` strings naming each traversed edge in path order (stored direction). `score` is a positive number; tests never assert its value, only presence and ordering. No-text listing mode: `score` and `snippet` are `null`, ordering is `occurred_at`→`created_at` descending. *(Amended in Phase 2: hops/via were placeholder `0`/`null` in Phase 1.)* |
-| `related` | array of `{ "id", "kind", "title", "hops", "via" }` — no snippet or score. Edge neighbors carry `hops ≥ 1` and the `via` edge path; shared-tag weak relations carry `hops:null` and `via:["shared-tag:<tag>"]`. |
-| `suggest` | `{ "created": n, "pending": n }` |
-| `suggest review` | array of `{ "src", "dst", "score", "reason", "created_at" }` — pending rows only, score-descending; `reason` e.g. `temporal-proximity:same-day`, `shared-tags:<tag>`, `fts-similarity` |
-| `suggest accept` | `{ "src", "dst", "status": "accepted", "edge": { "src", "dst", "rel", "weight", "origin" } }` — src/dst canonical (`src < dst`) regardless of argument order |
-| `suggest reject` | `{ "src", "dst", "status": "rejected" }` — canonical likewise |
-| `kinds` | array of `{ "kind", "statuses": [...] \| null, "default_status": <s> \| null, "payload_schema": <JSON Schema> }`; `kinds <kind>` returns the single object |
-| `stats` | `{ "nodes": { "<kind>": n, ... }, "edges": n, "tags": n, "suggestions_pending": n, "deleted": n }` — kind counts cover live nodes only; soft-deleted nodes appear solely in `deleted` |
-| `export` | JSONL to stdout: one `{ "node": {...full incl. body, deleted_at...}, "edges_out": [...], "tags": [...] }` per line; soft-deleted nodes included. Trailing `{ "suggestion": { "src", "dst", "score", "reason", "status", "created_at" } }` lines carry `link_suggestions` of every status whose both endpoints are in the exported node set *(amended for #18)* |
-| `import` | `{ "imported": n, "skipped": n, "edges_skipped": n, "suggestions_skipped": n }` (skip = id already exists; edges_skipped = edge endpoint absent from file and target DB; suggestions_skipped = suggestion endpoint absent or pair already present — never overwrites) *(amended for #18)* |
-| `backup` | `{ "path": "<dest>/memory-<iso-compact>.db", "kept": n }` |
+| Command          | Shape                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `delete`         | `{ "id", "deleted_at" }`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `restore`        | `{ "id", "deleted_at": null }`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `purge`          | `{ "purged": n }`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `link`           | `{ "src", "dst", "rel", "weight", "origin" }`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `unlink`         | `{ "src", "dst", "rel", "removed": true }`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `tag` / `untag`  | `{ "id", "tags": [...] }` (full tag set after the operation)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `query`          | JSON array of `{ "id", "kind", "title", "snippet", "score", "hops", "via" }`. FTS seeds carry `hops:0`, `via:null`; hop-expanded hits carry `hops ≥ 1`, `snippet:null`, and `via`: array of `"<src> -<rel>-> <dst>"` strings naming each traversed edge in path order (stored direction). `score` is a positive number; tests never assert its value, only presence and ordering. No-text listing mode: `score` and `snippet` are `null`, ordering is `occurred_at`→`created_at` descending. _(Amended in Phase 2: hops/via were placeholder `0`/`null` in Phase 1.)_ |
+| `related`        | array of `{ "id", "kind", "title", "hops", "via" }` — no snippet or score. Edge neighbors carry `hops ≥ 1` and the `via` edge path; shared-tag weak relations carry `hops:null` and `via:["shared-tag:<tag>"]`.                                                                                                                                                                                                                                                                                                                                                       |
+| `suggest`        | `{ "created": n, "pending": n }`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `suggest review` | array of `{ "src", "dst", "score", "reason", "created_at" }` — pending rows only, score-descending; `reason` e.g. `temporal-proximity:same-day`, `shared-tags:<tag>`, `fts-similarity`                                                                                                                                                                                                                                                                                                                                                                                |
+| `suggest accept` | `{ "src", "dst", "status": "accepted", "edge": { "src", "dst", "rel", "weight", "origin" } }` — src/dst canonical (`src < dst`) regardless of argument order                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `suggest reject` | `{ "src", "dst", "status": "rejected" }` — canonical likewise                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `kinds`          | array of `{ "kind", "statuses": [...] \| null, "default_status": <s> \| null, "payload_schema": <JSON Schema> }`; `kinds <kind>` returns the single object                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `stats`          | `{ "nodes": { "<kind>": n, ... }, "edges": n, "tags": n, "suggestions_pending": n, "deleted": n }` — kind counts cover live nodes only; soft-deleted nodes appear solely in `deleted`                                                                                                                                                                                                                                                                                                                                                                                 |
+| `export`         | JSONL to stdout: one `{ "node": {...full incl. body, deleted_at...}, "edges_out": [...], "tags": [...] }` per line; soft-deleted nodes included. Trailing `{ "suggestion": { "src", "dst", "score", "reason", "status", "created_at" } }` lines carry `link_suggestions` of every status whose both endpoints are in the exported node set _(amended for #18)_                                                                                                                                                                                                        |
+| `import`         | `{ "imported": n, "skipped": n, "edges_skipped": n, "suggestions_skipped": n }` (skip = id already exists; edges_skipped = edge endpoint absent from file and target DB; suggestions_skipped = suggestion endpoint absent or pair already present — never overwrites) _(amended for #18)_                                                                                                                                                                                                                                                                             |
+| `backup`         | `{ "path": "<dest>/memory-<iso-compact>.db", "kept": n }`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 
 ## 3. Fixtures
 
 Seed helpers compose; the **standard graph fixture** (`seedStandardGraph(ctx)`) used by query/link/stats tests creates, in order:
 
-| # | Node | Notes |
-|---|---|---|
-| `<id:1>` | `project` "Safekeep Recovery App", status `active`, tag `client/safekeep` | |
-| `<id:2>` | `task` "Ship Safekeep v1", status `open`, payload `{"due_at":"2026-02-01","priority":"high"}` | edge `part_of` → `<id:1>` |
-| `<id:3>` | `task` "Invoice Safekeep milestone 1", status `done` | edge `part_of` → `<id:1>` |
-| `<id:4>` | `person` "Melinda", payload `{"relation":"client"}` | |
-| `<id:5>` | `note` "Square delayed capture gotchas", body mentions "payment capture window" | edge `about` → `<id:4>` |
-| `<id:6>` | `meal` "Breakfast", payload `{"items":["oatmeal","coffee"]}`, occurred_at `2026-01-01T08:00:00.000Z` | tag `health/food` |
-| `<id:7>` | `symptom` payload `{"name":"headache","severity":3}`, occurred_at `2026-01-01T14:00:00.000Z` | tag `health/symptom` |
-| `<id:8>` | `transaction` "Safekeep milestone payment", payload `{"amount":2500,"currency":"CAD","direction":"income","category":"client-work"}` | |
+| #        | Node                                                                                                                                 | Notes                     |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------- |
+| `<id:1>` | `project` "Safekeep Recovery App", status `active`, tag `client/safekeep`                                                            |                           |
+| `<id:2>` | `task` "Ship Safekeep v1", status `open`, payload `{"due_at":"2026-02-01","priority":"high"}`                                        | edge `part_of` → `<id:1>` |
+| `<id:3>` | `task` "Invoice Safekeep milestone 1", status `done`                                                                                 | edge `part_of` → `<id:1>` |
+| `<id:4>` | `person` "Melinda", payload `{"relation":"client"}`                                                                                  |                           |
+| `<id:5>` | `note` "Square delayed capture gotchas", body mentions "payment capture window"                                                      | edge `about` → `<id:4>`   |
+| `<id:6>` | `meal` "Breakfast", payload `{"items":["oatmeal","coffee"]}`, occurred_at `2026-01-01T08:00:00.000Z`                                 | tag `health/food`         |
+| `<id:7>` | `symptom` payload `{"name":"headache","severity":3}`, occurred_at `2026-01-01T14:00:00.000Z`                                         | tag `health/symptom`      |
+| `<id:8>` | `transaction` "Safekeep milestone payment", payload `{"amount":2500,"currency":"CAD","direction":"income","category":"client-work"}` |                           |
 
 ## 4. Contract Tests — Phase 1
 
@@ -225,7 +237,7 @@ All against standard graph unless noted.
 
 **T8.2 kind filter.** `query "safekeep" --kind task` → only task nodes; `<id:1>` (project) absent.
 
-**T8.3 tag + since filters.** `query "breakfast" --tag health/food --since 2026-01-01 --until 2026-01-02` → `<id:6>`; with `--since 2026-01-02` → `[]` (filter applies to `occurred_at`). *(Amended: originally queried "oatmeal", which lives only in the meal payload — payloads are not FTS-indexed per SPEC §3.1; the query term must hit title/body/tags.)*
+**T8.3 tag + since filters.** `query "breakfast" --tag health/food --since 2026-01-01 --until 2026-01-02` → `<id:6>`; with `--since 2026-01-02` → `[]` (filter applies to `occurred_at`). _(Amended: originally queried "oatmeal", which lives only in the meal payload — payloads are not FTS-indexed per SPEC §3.1; the query term must hit title/body/tags.)_
 
 **T8.4 terminal-state exclusion.** `query "safekeep"` → `<id:3>` (done task) absent. `query "safekeep" --include-closed` → present. Archive `<id:1>` → it disappears from default results too.
 
@@ -245,7 +257,7 @@ All against standard graph unless noted.
 
 **T9.1 stats.** Standard graph → `nodes` counts by kind match seed exactly (e.g. `"task":2`), `edges:3`, `tags:3`, `suggestions_pending:0`.
 
-**T9.2 export/import round-trip.** Standard graph with `<id:5>` soft-deleted: `export` full → JSONL, one line per node **including the soft-deleted one** (its `deleted_at` set — export is a faithful copy of everything not yet purged). Fresh second DB: `import` that JSONL → `{"imported":8,"skipped":0,"edges_skipped":0,"suggestions_skipped":0}`; `stats` on both DBs identical; `<id:5>` is soft-deleted in the copy too; `query "safekeep"` works on the copy (FTS rebuilt on import). Import is order-independent: edges resolve in a second pass, so a node's `edges_out` may reference nodes later in the file. *(Response shape amended for #18.)*
+**T9.2 export/import round-trip.** Standard graph with `<id:5>` soft-deleted: `export` full → JSONL, one line per node **including the soft-deleted one** (its `deleted_at` set — export is a faithful copy of everything not yet purged). Fresh second DB: `import` that JSONL → `{"imported":8,"skipped":0,"edges_skipped":0,"suggestions_skipped":0}`; `stats` on both DBs identical; `<id:5>` is soft-deleted in the copy too; `query "safekeep"` works on the copy (FTS rebuilt on import). Import is order-independent: edges resolve in a second pass, so a node's `edges_out` may reference nodes later in the file. _(Response shape amended for #18.)_
 
 **T9.2b dangling edge skipped.** Hand-craft a JSONL line whose `edges_out` references an id absent from both the file and the target DB → import succeeds, `edges_skipped:1`, the node itself imported.
 
@@ -423,7 +435,7 @@ Contracts from issue #22 ACs over SPEC §4.1 and the §3.1 mirror invariant. The
 
 **T20.4 health enrollment.** A same-day medication↔symptom temporal pair is proposed (the side-effect signal) and a note linked to a medication is med-adjacent.
 
-**T20.5 stopped is not terminal.** A `stopped` regimen stays in plain `query` listings — lifecycle preserves *that* it ended without hiding it (mutation-verified: `terminalStatuses: ["stopped"]` fails it); unknown statuses are `INVALID_STATUS`.
+**T20.5 stopped is not terminal.** A `stopped` regimen stays in plain `query` listings — lifecycle preserves _that_ it ended without hiding it (mutation-verified: `terminalStatuses: ["stopped"]` fails it); unknown statuses are `INVALID_STATUS`.
 
 ## 5. Pure-Function Contracts
 

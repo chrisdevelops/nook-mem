@@ -1,3 +1,12 @@
+> **⚠️ ARCHIVED — describes the original `nook-kb` health/finance tracker architecture
+> (23 kinds + a reports subsystem). It does NOT reflect the `nook-mem` fork, which strips
+> the tracker down to a 6-kind agent-memory layer (`note`, `idea`, `insight`, `source`,
+> `doc`, `chunk`) with no reports. Do NOT use this document to guide implementation or
+> refactoring — see [`../SPEC_FORK.md`](../SPEC_FORK.md) and [`../fork/README.md`](../fork/README.md).
+> Kept only as a record of the original design.**
+
+---
+
 # SPEC: Nook Memory — Universal Agent Memory Layer
 
 Status: Draft for review (second review round incorporated)
@@ -32,19 +41,19 @@ The data model is a typed property graph: generic `nodes` carry a `kind` discrim
 
 ## 2. Core Decisions
 
-| Decision | Choice | Rationale |
-|---|---|---|
-| Runtime | Bun | Existing standard; `bun:sqlite` is fast and built in |
-| DB access | `bun:sqlite` directly, no ORM | Heavy use of FTS5, recursive CTEs, generated columns, and triggers; Drizzle adds abstraction without value here |
-| Validation | TypeBox + AJV | Existing standard; payload schemas per kind with full type inference |
-| IDs | ULID | Sortable, existing standard from `nook` CLI |
-| DB location | `$XDG_DATA_HOME/nook/memory.db` (default `~/.local/share/nook/memory.db`) | Matches Hermes layout; every agent on the machine resolves the same path |
-| Config | `$XDG_CONFIG_HOME/nook/memory.jsonc` | Flat JSONC config, optional; sane defaults mean zero-config works |
-| Process model | No server/daemon; the CLI is the entire runtime | SQLite is embedded — each invocation opens the file, works, exits. WAL + `busy_timeout` handle concurrent agents. Scheduled work (`suggest`, `backup`) is cron/heartbeat invoking the same CLI |
-| Package | `@nook/mem`, binary `mem` | Scoped under existing Nook npm presence |
-| Output | JSON to stdout by default; `--human` flag for readable output | Agent-first per cli-tool-creator conventions |
-| Errors | stderr; exit 0 success, 1 user error, 2 system error | Agents branch on exit codes |
-| Migrations | Numbered SQL files applied at startup, tracked in `schema_migrations` | Simplest thing that works. Check-and-apply runs inside one `BEGIN IMMEDIATE` transaction so concurrent invocations (e.g. Hermes heartbeat + a Claude Code session hitting a fresh DB) serialize: the blocked process re-checks after acquiring the lock and no-ops |
+| Decision      | Choice                                                                    | Rationale                                                                                                                                                                                                                                                          |
+| ------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Runtime       | Bun                                                                       | Existing standard; `bun:sqlite` is fast and built in                                                                                                                                                                                                               |
+| DB access     | `bun:sqlite` directly, no ORM                                             | Heavy use of FTS5, recursive CTEs, generated columns, and triggers; Drizzle adds abstraction without value here                                                                                                                                                    |
+| Validation    | TypeBox + AJV                                                             | Existing standard; payload schemas per kind with full type inference                                                                                                                                                                                               |
+| IDs           | ULID                                                                      | Sortable, existing standard from `nook` CLI                                                                                                                                                                                                                        |
+| DB location   | `$XDG_DATA_HOME/nook/memory.db` (default `~/.local/share/nook/memory.db`) | Matches Hermes layout; every agent on the machine resolves the same path                                                                                                                                                                                           |
+| Config        | `$XDG_CONFIG_HOME/nook/memory.jsonc`                                      | Flat JSONC config, optional; sane defaults mean zero-config works                                                                                                                                                                                                  |
+| Process model | No server/daemon; the CLI is the entire runtime                           | SQLite is embedded — each invocation opens the file, works, exits. WAL + `busy_timeout` handle concurrent agents. Scheduled work (`suggest`, `backup`) is cron/heartbeat invoking the same CLI                                                                     |
+| Package       | `@nook/mem`, binary `mem`                                                 | Scoped under existing Nook npm presence                                                                                                                                                                                                                            |
+| Output        | JSON to stdout by default; `--human` flag for readable output             | Agent-first per cli-tool-creator conventions                                                                                                                                                                                                                       |
+| Errors        | stderr; exit 0 success, 1 user error, 2 system error                      | Agents branch on exit codes                                                                                                                                                                                                                                        |
+| Migrations    | Numbered SQL files applied at startup, tracked in `schema_migrations`     | Simplest thing that works. Check-and-apply runs inside one `BEGIN IMMEDIATE` transaction so concurrent invocations (e.g. Hermes heartbeat + a Claude Code session hitting a fresh DB) serialize: the blocked process re-checks after acquiring the lock and no-ops |
 
 The CLI never prompts interactively. All input via args, flags, or stdin.
 
@@ -54,18 +63,18 @@ IDs are opaque TEXT keys: the CLI performs no ULID format validation on id argum
 
 `memory.jsonc` is optional; every key has a default. Precedence: **flag > config > default**. Unknown keys produce a warning on stderr (forward compatibility), never an error; a malformed config file is a system error (exit 2).
 
-| Key | Default | Used by |
-|---|---|---|
-| `query.weights.fts` | tuned default | §5.2 scoring (w1) |
-| `query.weights.edge` | tuned default | §5.2 scoring (w2) |
-| `query.weights.recency` | tuned default | §5.2 scoring (w3) |
-| `query.hop_decay` | tuned default | §5.2 scoring |
-| `query.default_limit` | `20` | `query` |
-| `suggest.windows` | same-day + next-day | §5.1 suggester, §5.3 health-correlations (shared) |
-| `chunk.budget_tokens` | `3000` | source auto-chunking |
-| `purge.default_days` | `30` | `purge` |
-| `backup.dest` | `$XDG_DATA_HOME/nook/backups/` | `backup` |
-| `backup.keep` | `14` | `backup` |
+| Key                     | Default                        | Used by                                           |
+| ----------------------- | ------------------------------ | ------------------------------------------------- |
+| `query.weights.fts`     | tuned default                  | §5.2 scoring (w1)                                 |
+| `query.weights.edge`    | tuned default                  | §5.2 scoring (w2)                                 |
+| `query.weights.recency` | tuned default                  | §5.2 scoring (w3)                                 |
+| `query.hop_decay`       | tuned default                  | §5.2 scoring                                      |
+| `query.default_limit`   | `20`                           | `query`                                           |
+| `suggest.windows`       | same-day + next-day            | §5.1 suggester, §5.3 health-correlations (shared) |
+| `chunk.budget_tokens`   | `3000`                         | source auto-chunking                              |
+| `purge.default_days`    | `30`                           | `purge`                                           |
+| `backup.dest`           | `$XDG_DATA_HOME/nook/backups/` | `backup`                                          |
+| `backup.keep`           | `14`                           | `backup`                                          |
 
 ---
 
@@ -160,7 +169,7 @@ Notes:
 
 Per-kind tables would make each new use case a migration and would fragment the graph (edges across N tables need polymorphic FKs anyway). A kind discriminator + validated JSON payload scales to all listed use cases. The cost (JSON extraction for kind-specific queries) is paid down with generated columns on hot fields.
 
-**Promotion policy.** Payload fields are promoted only when used in WHERE/ORDER BY *and* a real query is measurably slow — never speculatively. Fields read for display are extracted in the SELECT and need no promotion. The mechanism depends on scope:
+**Promotion policy.** Payload fields are promoted only when used in WHERE/ORDER BY _and_ a real query is measurably slow — never speculatively. Fields read for display are extracted in the SELECT and need no promotion. The mechanism depends on scope:
 
 - **Expression index** (`CREATE INDEX ... ON nodes(json_extract(payload, '$.field'))`) when a single hand-written query (typically one report) needs the speedup. Cheap to add and drop; also the experimentation tool.
 - **`VIRTUAL` generated column + index** when the field is core vocabulary for a kind and used across multiple queries. SQLite cannot `ALTER TABLE ADD` a `STORED` generated column, so all post-launch promotions are `VIRTUAL`; indexing a VIRTUAL column materializes its values in the index, so lookup performance is equivalent.
@@ -172,16 +181,16 @@ Expect the promoted set to stay in the single digits permanently; at personal da
 
 Closed set, extended only via spec change. Free-form `rel` values would fragment traversal.
 
-| rel | Symmetric | Meaning | Typical src → dst |
-|---|---|---|---|
-| `references` | no | Body wikilink or explicit citation | any → any |
-| `relates_to` | **yes** | General association (default for suggestions) | any → any |
-| `derived_from` | no | Distillation provenance | insight → source |
-| `about` | no | Subject linkage | note/event/visit → person/project |
-| `part_of` | no | Containment | task → project, list_item → list, chunk → source |
-| `blocks` | no | Dependency | task → task |
-| `follows` | no | Temporal/causal sequence | visit → visit, event → event |
-| `evidences` | no | Data supporting a correlation/insight | symptom/meal/lab_result → insight |
+| rel            | Symmetric | Meaning                                       | Typical src → dst                                |
+| -------------- | --------- | --------------------------------------------- | ------------------------------------------------ |
+| `references`   | no        | Body wikilink or explicit citation            | any → any                                        |
+| `relates_to`   | **yes**   | General association (default for suggestions) | any → any                                        |
+| `derived_from` | no        | Distillation provenance                       | insight → source                                 |
+| `about`        | no        | Subject linkage                               | note/event/visit → person/project                |
+| `part_of`      | no        | Containment                                   | task → project, list_item → list, chunk → source |
+| `blocks`       | no        | Dependency                                    | task → task                                      |
+| `follows`      | no        | Temporal/causal sequence                      | visit → visit, event → event                     |
+| `evidences`    | no        | Data supporting a correlation/insight         | symptom/meal/lab_result → insight                |
 
 Edges are directed; traversal treats them as bidirectional with direction available for display. For **symmetric** relations the direction carries no meaning, so the CLI canonicalizes `src < dst` (ULID order) on write — inserting the reverse of an existing symmetric edge correctly fails `DUPLICATE_EDGE` instead of double-counting the association.
 
@@ -195,31 +204,31 @@ Each kind = a TypeBox payload schema + optional status vocabulary + capture conv
 
 The launch set (v1) plus the wellness/medication kinds added after v0.4.0 (rationale: ADR-0001).
 
-| kind | status vocab | payload (TypeBox, abbreviated) |
-|---|---|---|
-| `note` | — | `{}` (title/body/tags carry everything) |
-| `project` | `active\|paused\|done\|archived` | `{ client?: string, repo?: string }` |
-| `doc` | — | `{ project_slug?: string, doc_type?: 'spec'\|'decision'\|'runbook'\|'reference' }` |
-| `task` | `open\|in_progress\|done\|dropped` | `{ due_at?: string, priority?: 'low'\|'med'\|'high' }` |
-| `source` | — | `{ url?: string, source_type: 'youtube'\|'podcast'\|'article'\|'conversation', author?: string, published_at?: string }` |
-| `chunk` | — | `{ position: number }` — transcript segment, `part_of` → source |
-| `insight` | — | `{ confidence?: number }` — distilled claim, `derived_from` → source(s) |
-| `person` | — | `{ relation?: string, contact?: Record<string,string>, birthday?: string }` |
-| `event` | `planned\|done\|cancelled` | `{ starts_at: string, ends_at?: string, location?: string }` |
-| `idea` | `raw\|exploring\|committed\|shelved` | `{ category?: 'business'\|'product'\|'goal'\|'other' }` |
-| `list` | — | `{ list_type?: 'checklist'\|'collection'\|'ranked' }` |
-| `list_item` | `open\|done` | `{ position?: number }` — `part_of` → list |
-| `meal` | — | `{ items: string[], meal_type?: 'breakfast'\|'lunch'\|'dinner'\|'snack' }` |
-| `symptom` | — | `{ name: string, severity?: 1\|2\|3\|4\|5, duration_min?: number }` |
-| `visit` | — | `{ provider: string, specialty?: string, summary_outcome?: string }` |
-| `lab_result` | — | `{ panel: string, results: Array<{ marker: string, value: number, unit: string, ref_low?: number, ref_high?: number }> }` |
-| `transaction` | — | `{ amount: number, currency: 'CAD', direction: 'income'\|'expense', category?: string, vendor?: string }` |
-| `subscription` | `active\|cancelled` | `{ amount: number, currency: 'CAD', cadence: 'monthly'\|'yearly', vendor: string, renews_at?: string }` |
-| `mood` | — | `{ rating: 1\|2\|3\|4\|5, labels?: string[] }` |
-| `sleep` | — | `{ duration_min: number, quality?: 1\|2\|3\|4\|5, bed_at?: string, woke_at?: string }` |
-| `activity` | — | `{ name: string, duration_min?: number, distance_km?: number, effort?: 1\|2\|3\|4\|5, enjoyment?: 1\|2\|3\|4\|5, weather?: string, location?: string }` |
-| `measurement` | — | `{ metric: string, value: number, unit: string }` |
-| `medication` | `active\|stopped` | `{ name: string, dose?: string, prescriber?: string, started_at?: string, stopped_at?: string }` |
+| kind           | status vocab                         | payload (TypeBox, abbreviated)                                                                                                                          |
+| -------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `note`         | —                                    | `{}` (title/body/tags carry everything)                                                                                                                 |
+| `project`      | `active\|paused\|done\|archived`     | `{ client?: string, repo?: string }`                                                                                                                    |
+| `doc`          | —                                    | `{ project_slug?: string, doc_type?: 'spec'\|'decision'\|'runbook'\|'reference' }`                                                                      |
+| `task`         | `open\|in_progress\|done\|dropped`   | `{ due_at?: string, priority?: 'low'\|'med'\|'high' }`                                                                                                  |
+| `source`       | —                                    | `{ url?: string, source_type: 'youtube'\|'podcast'\|'article'\|'conversation', author?: string, published_at?: string }`                                |
+| `chunk`        | —                                    | `{ position: number }` — transcript segment, `part_of` → source                                                                                         |
+| `insight`      | —                                    | `{ confidence?: number }` — distilled claim, `derived_from` → source(s)                                                                                 |
+| `person`       | —                                    | `{ relation?: string, contact?: Record<string,string>, birthday?: string }`                                                                             |
+| `event`        | `planned\|done\|cancelled`           | `{ starts_at: string, ends_at?: string, location?: string }`                                                                                            |
+| `idea`         | `raw\|exploring\|committed\|shelved` | `{ category?: 'business'\|'product'\|'goal'\|'other' }`                                                                                                 |
+| `list`         | —                                    | `{ list_type?: 'checklist'\|'collection'\|'ranked' }`                                                                                                   |
+| `list_item`    | `open\|done`                         | `{ position?: number }` — `part_of` → list                                                                                                              |
+| `meal`         | —                                    | `{ items: string[], meal_type?: 'breakfast'\|'lunch'\|'dinner'\|'snack' }`                                                                              |
+| `symptom`      | —                                    | `{ name: string, severity?: 1\|2\|3\|4\|5, duration_min?: number }`                                                                                     |
+| `visit`        | —                                    | `{ provider: string, specialty?: string, summary_outcome?: string }`                                                                                    |
+| `lab_result`   | —                                    | `{ panel: string, results: Array<{ marker: string, value: number, unit: string, ref_low?: number, ref_high?: number }> }`                               |
+| `transaction`  | —                                    | `{ amount: number, currency: 'CAD', direction: 'income'\|'expense', category?: string, vendor?: string }`                                               |
+| `subscription` | `active\|cancelled`                  | `{ amount: number, currency: 'CAD', cadence: 'monthly'\|'yearly', vendor: string, renews_at?: string }`                                                 |
+| `mood`         | —                                    | `{ rating: 1\|2\|3\|4\|5, labels?: string[] }`                                                                                                          |
+| `sleep`        | —                                    | `{ duration_min: number, quality?: 1\|2\|3\|4\|5, bed_at?: string, woke_at?: string }`                                                                  |
+| `activity`     | —                                    | `{ name: string, duration_min?: number, distance_km?: number, effort?: 1\|2\|3\|4\|5, enjoyment?: 1\|2\|3\|4\|5, weather?: string, location?: string }` |
+| `measurement`  | —                                    | `{ metric: string, value: number, unit: string }`                                                                                                       |
+| `medication`   | `active\|stopped`                    | `{ name: string, dose?: string, prescriber?: string, started_at?: string, stopped_at?: string }`                                                        |
 
 **Default statuses.** Every kind with a status vocabulary declares a default, applied on `add` when `--status` is omitted: `project → active`, `task → open`, `event → planned`, `idea → raw`, `list_item → open`, `subscription → active`, `medication → active`. Status is therefore never null for statusful kinds; statusless kinds always have null status, and passing `--status` to one is `INVALID_STATUS`.
 
@@ -229,7 +238,7 @@ Transcripts: full raw transcript lives on the `source` body if small; long trans
 
 **Archival cascade.** Setting a `project` to `archived` transitions its non-terminal `part_of` tasks (`open` **and** `in_progress`) to `dropped` in the same operation (CLI-enforced); terminal tasks (`done`, `dropped`) are untouched. The cascade is one hop — direct `part_of` edges only, no transitive descent. Combined with terminal-state exclusion in `query` (§5.2), stale open tasks from dead projects cannot exist, and closed work persists for history and reports without polluting retrieval.
 
-**Wellness conventions.** All 1–5 fields share one scale grammar (1 = worst, 5 = best for `mood.rating`, `sleep.quality`, `activity.enjoyment`; 1 = lightest, 5 = heaviest for `symptom.severity`, `activity.effort`). `mood.rating` is **valence** — overall how-good-vs-bad; *which* feeling (sad, anxious) is a `labels` entry (canonical lowercase), never a different number. `sleep.occurred_at` = wake time, attributing the night to the morning it ends — adjacent to the day it affects in the temporal channel. `activity.name` and `measurement.metric` are canonical lowercase free strings (vocabulary discipline via the capture skill, like meal items); `measurement.unit` is required so no reading is ever ambiguous; `measurement.occurred_at` = reading time. `medication` is one node per regimen — doses taken are never nodes; a dose change updates the node (or stop + new node when the history matters). Health flags: `mood`, `sleep`, `activity`, `medication` are health kinds; `measurement` deliberately is **not** — scalar readings recur daily, so proximity to anything carries no signal; scalars earn insight through trend analysis, not link suggestions (ADR-0001).
+**Wellness conventions.** All 1–5 fields share one scale grammar (1 = worst, 5 = best for `mood.rating`, `sleep.quality`, `activity.enjoyment`; 1 = lightest, 5 = heaviest for `symptom.severity`, `activity.effort`). `mood.rating` is **valence** — overall how-good-vs-bad; _which_ feeling (sad, anxious) is a `labels` entry (canonical lowercase), never a different number. `sleep.occurred_at` = wake time, attributing the night to the morning it ends — adjacent to the day it affects in the temporal channel. `activity.name` and `measurement.metric` are canonical lowercase free strings (vocabulary discipline via the capture skill, like meal items); `measurement.unit` is required so no reading is ever ambiguous; `measurement.occurred_at` = reading time. `medication` is one node per regimen — doses taken are never nodes; a dose change updates the node (or stop + new node when the history matters). Health flags: `mood`, `sleep`, `activity`, `medication` are health kinds; `measurement` deliberately is **not** — scalar readings recur daily, so proximity to anything carries no signal; scalars earn insight through trend analysis, not link suggestions (ADR-0001).
 
 ### 4.2 Adding a kind
 
@@ -261,7 +270,7 @@ Edge `origin` records the **mechanism** that created the edge — `direct`, `wik
 3. Score each result: `bm25_norm × w1 + edge_weight_path × w2 × hop_decay^hops + recency_decay(occurred_at|created_at) × w3`. Weights in config (§2.1) with tuned defaults.
 4. Filters compose: `--kind`, `--tag`, `--status`, `--since/--until` (applied to `occurred_at` falling back to `created_at`), `--limit` (default 20, from `query.default_limit`). By default, nodes in terminal states (`task: done/dropped`, `project: archived`, `event: cancelled`, `idea: shelved`) are excluded from results and from graph expansion seeds, but remain **traversable as intermediate hops** — archiving a hub project hides it without severing the paths through it; `via` may name a closed node. Soft-deleted nodes are excluded everywhere, including traversal. `--include-closed` lifts the terminal-state exclusion (never the soft-delete one). Closed nodes remain fully visible to `get`, `related`, and reports.
 5. **Chunk dedup.** When a chunked source and any of its chunks both match, the source row and all but the highest-scoring chunk are dropped — one result per document. The surviving chunk carries its source id (via its `part_of` edge) so agents can widen to the full source.
-6. Output: JSON array of `{ id, kind, title, snippet, score, hops, via }` where `via` names the edge path for expanded hits — agents can explain *why* a result surfaced.
+6. Output: JSON array of `{ id, kind, title, snippet, score, hops, via }` where `via` names the edge path for expanded hits — agents can explain _why_ a result surfaced.
 
 `<text>` is optional. Without it, `query` is a pure filtered **listing**: the same filters compose, ordered by `occurred_at` falling back to `created_at`, descending; `score` is null and no snippet highlighting applies. This serves enumeration ("open tasks", "meals this week") and the skill's search-before-add discipline with one command and one output contract.
 

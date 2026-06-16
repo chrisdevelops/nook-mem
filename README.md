@@ -32,10 +32,10 @@ mem tag <id> <t>...          |   mem untag <id> <t>...
 mem delete <id>              |   mem restore <id>
 mem suggest [--limit n]      # compute link suggestions (run ad hoc or on a heartbeat)
 mem suggest review [--limit n] | mem suggest accept <src> <dst> | mem suggest reject <src> <dst>
-mem report <name> [--human]  # medical-history [--since iso] | finance [--month yyyy-mm]
-                             # | tasks [--project <id|title>] | health-correlations [--since iso]
 mem kinds [kind]   # payload contracts, statuses, defaults — self-discover here
 ```
+
+Kinds (6): `note` (freeform capture), `idea` (anchor; status `raw→exploring→committed→shelved`), `insight` (distilled claim, `derived_from` a source), `source` (provenance: youtube/podcast/article/conversation), `doc` (spec/decision/runbook/reference), `chunk` (a segment of a source, `part_of` it). Run `mem kinds <kind>` for the payload contract.
 
 Relations: `references` `relates_to` `derived_from` `about` `part_of` `blocks` `follows` `evidences`.
 
@@ -46,10 +46,15 @@ Ideas: create one `idea` anchor node; later fragments are `note`s linked `part_o
 Examples:
 
 ```
-mem query "safekeep auth"                                   # search first…
-mem add note --title "Auth decision" --link <id>:part_of    # …then capture, linked
-mem query "safekeep" --hops 2                               # widen across the graph
-mem add meal --title "Oatmeal breakfast" --payload '{"items":["oatmeal"]}' \
-        --occurred-at 2026-06-10T08:00:00Z
-mem query --kind task --status open                         # listing
+mem query "telegram retry"                                  # search first…
+mem add note --title "Backoff is jittered" --link <idea-id>:part_of   # …then capture, linked
+
+# store a distilled insight against its provenance
+mem add source --title "Karpathy: agentic systems talk" \
+        --payload '{"source_type":"youtube"}'
+mem add insight --title "Guardrails beat instructions for agent safety" \
+        --payload '{"confidence":0.8}' --link <source-id>:derived_from
+
+mem query "agent memory" --hops 2                           # widen across the graph
+mem query --kind idea --status exploring                    # listing
 ```
