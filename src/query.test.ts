@@ -74,29 +74,32 @@ describe("Item 4/8 — FTS sync + query (capture & find slice)", () => {
     const ctx = makeTestContext();
     await seedStandardGraph(ctx);
 
+    // <id:5> (note) matches and expands to <id:4> (doc) via `about`; the kind
+    // filter drops that cross-kind neighbor from the results
     const hits = JSON.parse(
-      (await runCommand(["query", "safekeep", "--kind", "task"], ctx)).stdout
+      (await runCommand(["query", "caching", "--kind", "note"], ctx)).stdout
     ) as Array<{ id: string; kind: string }>;
 
     expect(hits.length).toBeGreaterThan(0);
-    for (const h of hits) expect(h.kind).toBe("task");
-    expect(hits.map((h) => h.id)).not.toContain(testId(1));
+    for (const h of hits) expect(h.kind).toBe("note");
+    expect(hits.map((h) => h.id)).not.toContain(testId(4)); // doc neighbor filtered
   });
 
   it("T8.3 tag + time filters apply to occurred_at", async () => {
     const ctx = makeTestContext();
     await seedStandardGraph(ctx);
 
-    // "breakfast", not "oatmeal": payloads are not FTS-indexed (SPEC §3.1
-    // indexes title/body/tags only) — TDD T8.3 amended accordingly
+    // title/tags are FTS-indexed, payloads are not (SPEC §3.1); the source's
+    // occurred_at (08:00) sits inside the window, the tag isolates it from the
+    // chunk that also matches "karpathy"
     const inWindow = JSON.parse(
       (
         await runCommand(
           [
             "query",
-            "breakfast",
+            "karpathy",
             "--tag",
-            "health/food",
+            "topic/agents",
             "--since",
             "2026-01-01",
             "--until",
@@ -109,7 +112,7 @@ describe("Item 4/8 — FTS sync + query (capture & find slice)", () => {
     expect(inWindow.map((h: { id: string }) => h.id)).toEqual([testId(6)]);
 
     const outOfWindow = JSON.parse(
-      (await runCommand(["query", "breakfast", "--since", "2026-01-02"], ctx))
+      (await runCommand(["query", "karpathy", "--since", "2026-01-02"], ctx))
         .stdout
     );
     expect(outOfWindow).toEqual([]);
@@ -120,20 +123,21 @@ describe("Item 4/8 — FTS sync + query (capture & find slice)", () => {
     await seedStandardGraph(ctx);
 
     const byDefault = JSON.parse(
-      (await runCommand(["query", "safekeep"], ctx)).stdout
+      (await runCommand(["query", "recall"], ctx)).stdout
     ).map((h: { id: string }) => h.id);
-    expect(byDefault).not.toContain(testId(3)); // done task hidden
+    expect(byDefault).not.toContain(testId(3)); // shelved idea hidden
 
     const withClosed = JSON.parse(
-      (await runCommand(["query", "safekeep", "--include-closed"], ctx)).stdout
+      (await runCommand(["query", "recall", "--include-closed"], ctx)).stdout
     ).map((h: { id: string }) => h.id);
     expect(withClosed).toContain(testId(3));
 
-    await runCommand(["update", testId(1), "--status", "archived"], ctx);
-    const afterArchive = JSON.parse(
-      (await runCommand(["query", "safekeep"], ctx)).stdout
+    // shelving a live match removes it from default results
+    await runCommand(["update", testId(2), "--status", "shelved"], ctx);
+    const afterShelve = JSON.parse(
+      (await runCommand(["query", "recall"], ctx)).stdout
     ).map((h: { id: string }) => h.id);
-    expect(afterArchive).not.toContain(testId(1));
+    expect(afterShelve).not.toContain(testId(2));
   });
 
   it("T8.5 soft-deleted excluded even with --include-closed", async () => {
@@ -142,8 +146,8 @@ describe("Item 4/8 — FTS sync + query (capture & find slice)", () => {
     await runCommand(["delete", testId(5)], ctx);
 
     for (const argv of [
-      ["query", "payment capture"],
-      ["query", "payment capture", "--include-closed"],
+      ["query", "cache write"],
+      ["query", "cache write", "--include-closed"],
     ]) {
       const hits = JSON.parse((await runCommand(argv, ctx)).stdout);
       expect(hits.map((h: { id: string }) => h.id)).not.toContain(testId(5));
@@ -183,23 +187,27 @@ describe("Item 4/8 — FTS sync + query (capture & find slice)", () => {
     const ctx = makeTestContext();
     await seedStandardGraph(ctx);
 
-    const open = JSON.parse(
-      (await runCommand(["query", "--kind", "task", "--status", "open"], ctx))
-        .stdout
-    );
-    expect(open.map((h: { id: string }) => h.id)).toEqual([testId(2)]);
-    expect(open[0].score).toBeNull();
-    expect(open[0].snippet).toBeNull();
-
-    const meals = JSON.parse(
+    const committed = JSON.parse(
       (
         await runCommand(
-          ["query", "--kind", "meal", "--since", "2026-01-01"],
+          ["query", "--kind", "idea", "--status", "committed"],
           ctx
         )
       ).stdout
     );
-    expect(meals.map((h: { id: string }) => h.id)).toEqual([testId(6)]);
+    expect(committed.map((h: { id: string }) => h.id)).toEqual([testId(2)]);
+    expect(committed[0].score).toBeNull();
+    expect(committed[0].snippet).toBeNull();
+
+    const sources = JSON.parse(
+      (
+        await runCommand(
+          ["query", "--kind", "source", "--since", "2026-01-01"],
+          ctx
+        )
+      ).stdout
+    );
+    expect(sources.map((h: { id: string }) => h.id)).toEqual([testId(6)]);
 
     // recency order: listing is occurred_at→created_at descending
     const all = JSON.parse((await runCommand(["query"], ctx)).stdout);

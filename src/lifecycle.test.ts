@@ -14,10 +14,10 @@ describe("Item 6 — get / update / delete / restore / purge", () => {
     const node = JSON.parse(res.stdout);
     expect(node).toMatchObject({
       id: testId(2),
-      kind: "task",
-      title: "Ship Safekeep v1",
-      payload: { due_at: "2026-02-01", priority: "high" },
-      status: "open",
+      kind: "idea",
+      title: "Recall ranking weights",
+      payload: { category: "product" },
+      status: "committed",
       body_length: 0,
     });
     expect("body" in node).toBe(false);
@@ -60,7 +60,7 @@ describe("Item 6 — get / update / delete / restore / purge", () => {
 
     // T4.3: de-indexed
     const hits = JSON.parse(
-      (await runCommand(["query", "payment capture"], ctx)).stdout
+      (await runCommand(["query", "cache write"], ctx)).stdout
     );
     expect(hits).toEqual([]);
 
@@ -77,13 +77,13 @@ describe("Item 6 — get / update / delete / restore / purge", () => {
     );
 
     const res = await runCommand(
-      ["update", testId(2), "--payload-merge", '{"priority":"low"}'],
+      ["update", testId(2), "--payload-merge", '{"category":"goal"}'],
       ctx
     );
 
     expect(res.exitCode).toBe(0);
     const node = JSON.parse(res.stdout);
-    expect(node.payload).toEqual({ due_at: "2026-02-01", priority: "low" });
+    expect(node.payload).toEqual({ category: "goal" });
     expect(node.created_at).toBe(before.created_at);
     expect(node.updated_at > before.updated_at).toBe(true);
   });
@@ -113,14 +113,14 @@ describe("Item 6 — get / update / delete / restore / purge", () => {
     await seedStandardGraph(ctx);
 
     const res = await runCommand(
-      ["update", testId(2), "--payload-merge", '{"priority":"urgent"}'],
+      ["update", testId(2), "--payload-merge", '{"category":"urgent"}'],
       ctx
     );
 
     expect(res.exitCode).toBe(1);
     expect(JSON.parse(res.stderr).error.code).toBe("VALIDATION_FAILED");
     const node = JSON.parse((await runCommand(["get", testId(2)], ctx)).stdout);
-    expect(node.payload).toEqual({ due_at: "2026-02-01", priority: "high" });
+    expect(node.payload).toEqual({ category: "product" });
   });
 
   it("T6.5b merge null deletes key (RFC 7386)", async () => {
@@ -130,12 +130,12 @@ describe("Item 6 — get / update / delete / restore / purge", () => {
     const node = JSON.parse(
       (
         await runCommand(
-          ["update", testId(2), "--payload-merge", '{"due_at":null}'],
+          ["update", testId(2), "--payload-merge", '{"category":null}'],
           ctx
         )
       ).stdout
     );
-    expect(node.payload).toEqual({ priority: "high" });
+    expect(node.payload).toEqual({});
   });
 
   it("T6.5c soft-deleted nodes are immutable", async () => {
@@ -166,14 +166,14 @@ describe("Item 6 — get / update / delete / restore / purge", () => {
     // re-indexed and mutable again: the match leads, its restored edge
     // brings exactly its 1-hop neighbor back too
     const hits = JSON.parse(
-      (await runCommand(["query", "payment capture"], ctx)).stdout
+      (await runCommand(["query", "cache write"], ctx)).stdout
     );
     expect(hits.map((h: { id: string }) => h.id)).toEqual([
       testId(5),
       testId(4),
     ]);
     expect(
-      (await runCommand(["update", testId(5), "--title", "Square notes"], ctx))
+      (await runCommand(["update", testId(5), "--title", "Caching notes"], ctx))
         .exitCode
     ).toBe(0);
 

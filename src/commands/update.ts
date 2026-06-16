@@ -77,13 +77,6 @@ export function updateCommand(
       ] as string | undefined) ?? null;
   }
 
-  // Archival cascade (SPEC §4.1): project → archived drops its non-terminal
-  // part_of tasks in the same operation, one hop only.
-  const archiving =
-    row.kind === "project" &&
-    args.status === "archived" &&
-    row.status !== "archived";
-
   db.exec("BEGIN");
   try {
     db.run(
@@ -102,31 +95,6 @@ export function updateCommand(
     // body change re-resolves wikilinks, diffed origin-scoped (SPEC §5.1)
     const wiki =
       args.body === undefined ? undefined : applyWikilinks(db, ctx, id, body);
-
-    let cascaded: { id: string; from: string; to: string }[] | undefined;
-    if (archiving) {
-      cascaded = db
-        .all(
-          `SELECT n.id, n.status FROM nodes n
-           JOIN edges e ON e.src = n.id AND e.dst = ? AND e.rel = 'part_of'
-           WHERE n.kind = 'task' AND n.deleted_at IS NULL
-             AND n.status IN ('open', 'in_progress')
-           ORDER BY n.id`,
-          id
-        )
-        .map((t) => ({
-          id: t.id as string,
-          from: t.status as string,
-          to: "dropped",
-        }));
-      for (const t of cascaded) {
-        db.run(
-          "UPDATE nodes SET status = 'dropped', updated_at = ? WHERE id = ?",
-          now,
-          t.id
-        );
-      }
-    }
     db.exec("COMMIT");
 
     const updated = db.get("SELECT * FROM nodes WHERE id = ?", id)!;
@@ -134,7 +102,7 @@ export function updateCommand(
     if (wiki !== undefined) {
       res = { ...res, unresolved_links: wiki.unresolved };
     }
-    return cascaded === undefined ? res : { ...res, cascaded };
+    return res;
   } catch (e) {
     db.exec("ROLLBACK");
     throw e;

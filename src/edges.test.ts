@@ -193,44 +193,4 @@ describe("Item 7 — link / unlink / tag / untag / cascade", () => {
       JSON.parse((await runCommand(["query", "chargebacks"], ctx)).stdout)
     ).toEqual([]);
   });
-
-  it("T7.5 archival cascade drops non-terminal part_of tasks, one hop", async () => {
-    const ctx = makeTestContext();
-    await seedStandardGraph(ctx);
-    // extra in_progress task part_of the project (<id:9>)
-    await runCommand(
-      [
-        "add",
-        "task",
-        "--title",
-        "Safekeep onboarding docs",
-        "--status",
-        "in_progress",
-        "--link",
-        `${testId(1)}:part_of`,
-      ],
-      ctx
-    );
-
-    const res = await runCommand(
-      ["update", testId(1), "--status", "archived"],
-      ctx
-    );
-
-    expect(res.exitCode).toBe(0);
-    const node = JSON.parse(res.stdout);
-    expect(node.status).toBe("archived");
-    expect(node.cascaded).toEqual([
-      { id: testId(2), from: "open", to: "dropped" },
-      { id: testId(9), from: "in_progress", to: "dropped" },
-    ]);
-
-    // terminal task untouched; cascaded tasks dropped
-    const done = JSON.parse((await runCommand(["get", testId(3)], ctx)).stdout);
-    expect(done.status).toBe("done");
-    const dropped = JSON.parse(
-      (await runCommand(["get", testId(2)], ctx)).stdout
-    );
-    expect(dropped.status).toBe("dropped");
-  });
 });

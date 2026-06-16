@@ -11,13 +11,12 @@ describe("Item 9 — stats / export / import / backup", () => {
 
     expect(stats).toEqual({
       nodes: {
-        project: 1,
-        task: 2,
-        person: 1,
+        idea: 3,
+        doc: 1,
         note: 1,
-        meal: 1,
-        symptom: 1,
-        transaction: 1,
+        source: 1,
+        insight: 1,
+        chunk: 1,
       },
       edges: 3,
       tags: 3,
@@ -51,7 +50,7 @@ describe("Item 9 — stats / export / import / backup", () => {
     expect(lines).toHaveLength(8); // soft-deleted included
     const deletedLine = lines.find((l) => l.node.id === testId(5));
     expect(deletedLine.node.deleted_at).not.toBeNull();
-    expect(deletedLine.node.body).toContain("payment capture");
+    expect(deletedLine.node.body).toContain("cache write");
     expect(deletedLine.edges_out).toEqual([
       expect.objectContaining({ dst: testId(4), rel: "about" }),
     ]);
@@ -82,7 +81,7 @@ describe("Item 9 — stats / export / import / backup", () => {
     );
     expect(copy.deleted_at).not.toBeNull();
     const hits = JSON.parse(
-      (await runCommand(["query", "safekeep"], ctx2)).stdout
+      (await runCommand(["query", "recall"], ctx2)).stdout
     );
     expect(hits.length).toBeGreaterThan(0);
   });
@@ -129,31 +128,32 @@ describe("Item 9 — stats / export / import / backup", () => {
 
   it("T9.2c suggestion state round-trips: rejected pairs never re-propose on the copy", async () => {
     const ctx = makeTestContext();
-    await seedStandardGraph(ctx); // FTS pair (<id:3>,<id:8>): "safekeep"+"milestone"
-    // a second, shared-tag pair so the backlog has more than the one we reject
+    // two independent shared-tag pairs so the backlog has more than the one we reject
     const add = async (args: string[]) =>
       JSON.parse((await runCommand(["add", ...args], ctx)).stdout);
-    await add([
+    const a = await add([
       "note",
       "--title",
       "Garden irrigation plan",
       "--tag",
       "topic/garden",
     ]);
-    await add([
+    const b = await add([
       "note",
       "--title",
       "Greenhouse layout",
       "--tag",
       "topic/garden",
     ]);
+    await add(["note", "--title", "Recall ranking", "--tag", "topic/recall"]);
+    await add(["note", "--title", "Recall dedup", "--tag", "topic/recall"]);
     await runCommand(["suggest"], ctx);
     const pending = JSON.parse(
       (await runCommand(["suggest", "review"], ctx)).stdout
     ) as Array<{ src: string; dst: string }>;
     expect(pending.length).toBeGreaterThanOrEqual(2);
-    // reject the FTS pair, leave the shared-tag pair pending
-    await runCommand(["suggest", "reject", testId(3), testId(8)], ctx);
+    // reject the garden pair (a < b canonical), leave the recall pair pending
+    await runCommand(["suggest", "reject", b.id, a.id], ctx);
 
     const exported = (await runCommand(["export"], ctx)).stdout;
     const ctx2 = makeTestContext();
@@ -165,12 +165,12 @@ describe("Item 9 — stats / export / import / backup", () => {
     expect(res.suggestions_skipped).toBe(0);
 
     // pending backlog identical across the pair
-    const [a, b] = await Promise.all([
+    const [statsA, statsB] = await Promise.all([
       runCommand(["stats"], ctx),
       runCommand(["stats"], ctx2),
     ]);
-    expect(JSON.parse(b.stdout).suggestions_pending).toBe(
-      JSON.parse(a.stdout).suggestions_pending
+    expect(JSON.parse(statsB.stdout).suggestions_pending).toBe(
+      JSON.parse(statsA.stdout).suggestions_pending
     );
 
     // the rejected pair stays rejected: suggest on the copy never re-proposes it
@@ -178,9 +178,7 @@ describe("Item 9 — stats / export / import / backup", () => {
     const copyPending = JSON.parse(
       (await runCommand(["suggest", "review"], ctx2)).stdout
     ) as Array<{ src: string; dst: string }>;
-    const pair = copyPending.find(
-      (s) => s.src === testId(3) && s.dst === testId(8)
-    );
+    const pair = copyPending.find((s) => s.src === a.id && s.dst === b.id);
     expect(pair).toBeUndefined();
   });
 
@@ -212,7 +210,7 @@ describe("Item 9 — stats / export / import / backup", () => {
             src: testId(60),
             dst: testId(99), // absent from file and DB
             score: 1,
-            reason: "temporal-proximity:same-day",
+            reason: "shared-tags:topic/x",
             status: "rejected",
             created_at: "2026-01-01T00:00:00.000Z",
           },
@@ -230,9 +228,13 @@ describe("Item 9 — stats / export / import / backup", () => {
 
     // a kind-filtered export carries no suggestion whose other endpoint is outside the set
     const ctx2 = makeTestContext();
-    await seedStandardGraph(ctx2);
-    await runCommand(["suggest"], ctx2); // meal↔symptom pair exists
-    const partial = (await runCommand(["export", "--kind", "meal"], ctx2))
+    const add = async (args: string[]) =>
+      JSON.parse((await runCommand(["add", ...args], ctx2)).stdout);
+    // a cross-kind shared-tag pair: the suggestion straddles note and doc
+    await add(["note", "--title", "Eval harness", "--tag", "topic/evals"]);
+    await add(["doc", "--title", "Eval harness spec", "--tag", "topic/evals"]);
+    await runCommand(["suggest"], ctx2);
+    const partial = (await runCommand(["export", "--kind", "note"], ctx2))
       .stdout;
     const partialLines = partial
       .trim()
@@ -263,10 +265,10 @@ describe("Item 9 — stats / export / import / backup", () => {
     const ctx = makeTestContext();
     await seedStandardGraph(ctx);
 
-    const res = await runCommand(["export", "--kind", "meal"], ctx);
+    const res = await runCommand(["export", "--kind", "doc"], ctx);
     const lines = res.stdout.trim().split("\n");
     expect(lines).toHaveLength(1);
-    expect(JSON.parse(lines[0]!).node.kind).toBe("meal");
+    expect(JSON.parse(lines[0]!).node.kind).toBe("doc");
   });
 
   it("T9.5 backup: VACUUM INTO snapshot with rotation", async () => {

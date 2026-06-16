@@ -7,9 +7,9 @@ describe("Item 11 — query graph expansion (--hops)", () => {
     const ctx = makeTestContext();
     await seedStandardGraph(ctx);
 
-    // seed: <id:5> (note body "payment capture…"); 1 hop: <id:5> -about-> <id:4>
+    // seed: <id:5> (note body "cache write…"); 1 hop: <id:5> -about-> <id:4>
     const hits = JSON.parse(
-      (await runCommand(["query", "payment capture"], ctx)).stdout
+      (await runCommand(["query", "cache write"], ctx)).stdout
     );
 
     expect(hits.map((h: { id: string }) => h.id)).toEqual([
@@ -29,7 +29,7 @@ describe("Item 11 — query graph expansion (--hops)", () => {
     const ctx = makeTestContext();
     await seedStandardGraph(ctx);
     // chain: <id:5> -about-> <id:4>; new note -derived_from-> <id:4> puts it
-    // at 2 hops from the "payment capture" seed
+    // at 2 hops from the "cache write" seed
     const far = JSON.parse(
       (
         await runCommand(
@@ -47,14 +47,12 @@ describe("Item 11 — query graph expansion (--hops)", () => {
     );
 
     const oneHop = JSON.parse(
-      (await runCommand(["query", "payment capture", "--hops", "1"], ctx))
-        .stdout
+      (await runCommand(["query", "cache write", "--hops", "1"], ctx)).stdout
     );
     expect(oneHop.map((h: { id: string }) => h.id)).not.toContain(far.id);
 
     const twoHops = JSON.parse(
-      (await runCommand(["query", "payment capture", "--hops", "2"], ctx))
-        .stdout
+      (await runCommand(["query", "cache write", "--hops", "2"], ctx)).stdout
     );
     const hit = twoHops.find((h: { id: string }) => h.id === far.id);
     expect(hit.hops).toBe(2);
@@ -77,7 +75,7 @@ describe("Item 11 — query graph expansion (--hops)", () => {
     const ctx = makeTestContext();
     const add = async (args: string[]) =>
       JSON.parse((await runCommand(["add", ...args], ctx)).stdout);
-    const hub = await add(["project", "--title", "Mushroom farm"]);
+    const hub = await add(["idea", "--title", "Mushroom farm"]);
     const a = await add([
       "note",
       "--title",
@@ -92,7 +90,7 @@ describe("Item 11 — query graph expansion (--hops)", () => {
       "--link",
       `${hub.id}:part_of`,
     ]);
-    await runCommand(["update", hub.id, "--status", "archived"], ctx);
+    await runCommand(["update", hub.id, "--status", "shelved"], ctx);
 
     // live↔live path through the archived hub still resolves
     const hits = JSON.parse(
@@ -173,8 +171,7 @@ describe("Item 11 — query graph expansion (--hops)", () => {
 
     const ids = (
       JSON.parse(
-        (await runCommand(["query", "payment capture", "--hops", "2"], ctx))
-          .stdout
+        (await runCommand(["query", "cache write", "--hops", "2"], ctx)).stdout
       ) as { id: string }[]
     ).map((h) => h.id);
 
@@ -301,12 +298,19 @@ describe("Item 12 — related (pure graph neighborhood)", () => {
   it("T12.3 shared-tag nodes appended after graph neighbors as weak relations", async () => {
     const ctx = makeTestContext();
     await seedStandardGraph(ctx);
-    // graph neighbor for <id:6>, plus a node sharing its health/food tag
+    // graph neighbor for <id:6>, plus a node sharing its topic/agents tag
     await runCommand(["link", testId(7), testId(6), "evidences"], ctx);
-    const grocery = JSON.parse(
+    const related = JSON.parse(
       (
         await runCommand(
-          ["add", "note", "--title", "Groceries run", "--tag", "health/food"],
+          [
+            "add",
+            "note",
+            "--title",
+            "Agent eval notes",
+            "--tag",
+            "topic/agents",
+          ],
           ctx
         )
       ).stdout
@@ -317,10 +321,10 @@ describe("Item 12 — related (pure graph neighborhood)", () => {
     ) as Array<{ id: string; hops: number | null; via: string[] }>;
 
     // edge neighbors first, then tag-implied weak relations
-    expect(items.map((i) => i.id)).toEqual([testId(7), grocery.id]);
+    expect(items.map((i) => i.id)).toEqual([testId(7), related.id]);
     const weak = items[1]!;
     expect(weak.hops).toBeNull(); // not an edge hop
-    expect(weak.via).toEqual(["shared-tag:health/food"]);
+    expect(weak.via).toEqual(["shared-tag:topic/agents"]);
   });
 
   it("T12.4 soft-deleted: rejected as root, absent as neighbor or weak relation", async () => {
@@ -338,9 +342,9 @@ describe("Item 12 — related (pure graph neighborhood)", () => {
     );
     expect(neighbors).toEqual([]);
 
-    // deleted node sharing health/food must not appear as a weak relation
+    // deleted node sharing topic/agents must not appear as a weak relation
     await runCommand(
-      ["add", "note", "--title", "Old groceries", "--tag", "health/food"],
+      ["add", "note", "--title", "Old agent notes", "--tag", "topic/agents"],
       ctx
     );
     const gone = JSON.parse(

@@ -49,85 +49,89 @@ export async function addNode(
 }
 
 /**
- * Standard graph fixture (TDD §3): 8 nodes, 3 edges, 3 tags — everything
- * through the real add command, edges via --link.
+ * Standard graph fixture: 8 nodes, 3 edges, 3 tags — everything through the
+ * real add command, edges via --link. Mapped onto the 6-kind agent-memory
+ * vocabulary (note/idea/insight/source/doc/chunk):
+ *
+ *   <id:1> idea  "Second brain memory layer"   exploring   tag topic/recall   anchor
+ *   <id:2> idea  "Recall ranking weights"      committed   {category}   part_of <id:1>
+ *   <id:3> idea  "Recall dedup strategy"        shelved (terminal)        part_of <id:1>
+ *   <id:4> doc   "Anthropic context engineering"
+ *   <id:5> note  "Prompt caching gotchas"       distinctive body          about   <id:4>
+ *   <id:6> source "Karpathy agentic systems talk"  occurred 08:00  tag topic/agents
+ *   <id:7> insight "Guardrails beat instructions"  occurred 14:00  tag topic/sqlite
+ *   <id:8> chunk "Transcript segment one"        position 0
  */
 export async function seedStandardGraph(ctx: Context): Promise<void> {
   const add = (args: string[]) => addNode(ctx, args);
 
   await add([
-    "project",
+    "idea",
     "--title",
-    "Safekeep Recovery App",
+    "Second brain memory layer",
     "--status",
-    "active",
+    "exploring",
     "--tag",
-    "client/safekeep",
+    "topic/recall",
   ]); // <id:1>
   await add([
-    "task",
+    "idea",
     "--title",
-    "Ship Safekeep v1",
+    "Recall ranking weights",
     "--status",
-    "open",
+    "committed",
     "--payload",
-    '{"due_at":"2026-02-01","priority":"high"}',
+    '{"category":"product"}',
     "--link",
     `${testId(1)}:part_of`,
   ]); // <id:2>
   await add([
-    "task",
+    "idea",
     "--title",
-    "Invoice Safekeep milestone 1",
+    "Recall dedup strategy",
     "--status",
-    "done",
+    "shelved",
     "--link",
     `${testId(1)}:part_of`,
   ]); // <id:3>
-  await add([
-    "person",
-    "--title",
-    "Melinda",
-    "--payload",
-    '{"relation":"client"}',
-  ]); // <id:4>
+  await add(["doc", "--title", "Anthropic context engineering"]); // <id:4>
   await add([
     "note",
     "--title",
-    "Square delayed capture gotchas",
+    "Prompt caching gotchas",
     "--body",
-    "the payment capture window closes after seven days",
+    "the cache write window closes after five minutes",
     "--link",
     `${testId(4)}:about`,
   ]); // <id:5>
   await add([
-    "meal",
+    "source",
     "--title",
-    "Breakfast",
+    "Karpathy agentic systems talk",
     "--payload",
-    '{"items":["oatmeal","coffee"]}',
+    '{"source_type":"youtube"}',
     "--occurred-at",
     "2026-01-01T08:00:00.000Z",
     "--tag",
-    "health/food",
+    "topic/agents",
   ]); // <id:6>
   await add([
-    "symptom",
+    "insight",
     "--title",
-    "Headache",
+    "Guardrails beat instructions",
     "--payload",
-    '{"name":"headache","severity":3}',
+    '{"confidence":0.8}',
     "--occurred-at",
     "2026-01-01T14:00:00.000Z",
     "--tag",
-    "health/symptom",
+    "topic/sqlite",
   ]); // <id:7>
   await add([
-    "transaction",
+    "chunk",
     "--title",
-    "Safekeep milestone payment",
+    "Transcript segment one",
     "--payload",
-    '{"amount":2500,"currency":"CAD","direction":"income","category":"client-work"}',
+    '{"position":0}',
   ]); // <id:8>
 }
 

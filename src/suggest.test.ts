@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { runCommand } from "./run-command";
-import { makeTestContext, seedStandardGraph, testId } from "./testing";
+import { makeTestContext } from "./testing";
 
 describe("Item 13 — suggester (suggest / review / accept / reject)", () => {
   it("T13.3 shared-tag overlap proposes the pair and names the tag", async () => {
@@ -120,25 +120,39 @@ describe("Item 13 — suggester (suggest / review / accept / reject)", () => {
 
   it("T13.6 accept creates the suggested edge and flips the row — reversed args included", async () => {
     const ctx = makeTestContext();
-    await seedStandardGraph(ctx);
+    const add = async (args: string[]) =>
+      JSON.parse((await runCommand(["add", ...args], ctx)).stdout);
+    // one shared-tag pair (a added first → a.id < b.id, the canonical order)
+    const a = await add([
+      "note",
+      "--title",
+      "Irrigation schedule",
+      "--tag",
+      "garden/plans",
+    ]);
+    const b = await add([
+      "note",
+      "--title",
+      "Raised bed rotation",
+      "--tag",
+      "garden/plans",
+    ]);
+    const loner = await add(["note", "--title", "Unrelated jotting"]);
+
     await runCommand(["suggest"], ctx);
     const before = JSON.parse(
       (await runCommand(["stats"], ctx)).stdout
     ).suggestions_pending;
     expect(before).toBeGreaterThanOrEqual(1);
 
-    // canonical row is the FTS pair (<id:3>, <id:8>) — titles share
-    // "safekeep"+"milestone"; accept with the arguments reversed
-    const res = await runCommand(
-      ["suggest", "accept", testId(8), testId(3)],
-      ctx
-    );
+    // accept with the arguments reversed; canonical row is (a, b)
+    const res = await runCommand(["suggest", "accept", b.id, a.id], ctx);
     expect(res.exitCode).toBe(0);
     const accepted = JSON.parse(res.stdout);
     expect(accepted.status).toBe("accepted");
     expect(accepted.edge).toEqual({
-      src: testId(3),
-      dst: testId(8),
+      src: a.id,
+      dst: b.id,
       rel: "relates_to",
       weight: 1.0,
       origin: "suggested",
@@ -149,7 +163,7 @@ describe("Item 13 — suggester (suggest / review / accept / reject)", () => {
       (await runCommand(["suggest", "review"], ctx)).stdout
     ) as Array<{ src: string; dst: string }>;
     expect(
-      pending.find((s) => s.src === testId(3) && s.dst === testId(8))
+      pending.find((s) => s.src === a.id && s.dst === b.id)
     ).toBeUndefined();
     const after = JSON.parse(
       (await runCommand(["stats"], ctx)).stdout
@@ -158,11 +172,11 @@ describe("Item 13 — suggester (suggest / review / accept / reject)", () => {
 
     // the edge is real and re-running suggest does not re-propose the pair
     const edges = JSON.parse(
-      (await runCommand(["get", testId(3), "--with-edges"], ctx)).stdout
+      (await runCommand(["get", a.id, "--with-edges"], ctx)).stdout
     ).edges;
     expect(edges.out).toContainEqual(
       expect.objectContaining({
-        dst: testId(8),
+        dst: b.id,
         rel: "relates_to",
         origin: "suggested",
       })
@@ -171,13 +185,11 @@ describe("Item 13 — suggester (suggest / review / accept / reject)", () => {
     const again = JSON.parse(
       (await runCommand(["suggest", "review"], ctx)).stdout
     ) as Array<{ src: string; dst: string }>;
-    expect(
-      again.find((s) => s.src === testId(3) && s.dst === testId(8))
-    ).toBeUndefined();
+    expect(again.find((s) => s.src === a.id && s.dst === b.id)).toBeUndefined();
 
     // unknown pair → NOT_FOUND
     const missing = await runCommand(
-      ["suggest", "accept", testId(1), testId(8)],
+      ["suggest", "accept", a.id, loner.id],
       ctx
     );
     expect(missing.exitCode).toBe(1);
@@ -186,15 +198,28 @@ describe("Item 13 — suggester (suggest / review / accept / reject)", () => {
 
   it("T13.8 accept when the edge already exists keeps the existing origin", async () => {
     const ctx = makeTestContext();
-    await seedStandardGraph(ctx);
-    await runCommand(["suggest"], ctx);
-    // the FTS pair (<id:3>, <id:8>) gets linked manually after suggest ran
-    await runCommand(["link", testId(3), testId(8), "relates_to"], ctx);
+    const add = async (args: string[]) =>
+      JSON.parse((await runCommand(["add", ...args], ctx)).stdout);
+    const a = await add([
+      "note",
+      "--title",
+      "Irrigation schedule",
+      "--tag",
+      "garden/plans",
+    ]);
+    const b = await add([
+      "note",
+      "--title",
+      "Raised bed rotation",
+      "--tag",
+      "garden/plans",
+    ]);
 
-    const res = await runCommand(
-      ["suggest", "accept", testId(3), testId(8)],
-      ctx
-    );
+    await runCommand(["suggest"], ctx);
+    // the pair gets linked manually after the suggestion was computed
+    await runCommand(["link", a.id, b.id, "relates_to"], ctx);
+
+    const res = await runCommand(["suggest", "accept", a.id, b.id], ctx);
 
     expect(res.exitCode).toBe(0);
     const accepted = JSON.parse(res.stdout);
@@ -205,24 +230,37 @@ describe("Item 13 — suggester (suggest / review / accept / reject)", () => {
       (await runCommand(["suggest", "review"], ctx)).stdout
     ) as Array<{ src: string; dst: string }>;
     expect(
-      pending.find((s) => s.src === testId(3) && s.dst === testId(8))
+      pending.find((s) => s.src === a.id && s.dst === b.id)
     ).toBeUndefined();
   });
 
   it("T13.7 rejected pairs never reappear, in either direction", async () => {
     const ctx = makeTestContext();
-    await seedStandardGraph(ctx);
+    const add = async (args: string[]) =>
+      JSON.parse((await runCommand(["add", ...args], ctx)).stdout);
+    const a = await add([
+      "note",
+      "--title",
+      "Irrigation schedule",
+      "--tag",
+      "garden/plans",
+    ]);
+    const b = await add([
+      "note",
+      "--title",
+      "Raised bed rotation",
+      "--tag",
+      "garden/plans",
+    ]);
+
     await runCommand(["suggest"], ctx);
 
-    // reject with reversed arguments — canonical row is the FTS pair (<id:3>, <id:8>)
-    const res = await runCommand(
-      ["suggest", "reject", testId(8), testId(3)],
-      ctx
-    );
+    // reject with reversed arguments; canonical row is (a, b)
+    const res = await runCommand(["suggest", "reject", b.id, a.id], ctx);
     expect(res.exitCode).toBe(0);
     expect(JSON.parse(res.stdout)).toEqual({
-      src: testId(3),
-      dst: testId(8),
+      src: a.id,
+      dst: b.id,
       status: "rejected",
     });
 
@@ -233,11 +271,10 @@ describe("Item 13 — suggester (suggest / review / accept / reject)", () => {
       (await runCommand(["suggest", "review"], ctx)).stdout
     ) as Array<{ src: string; dst: string }>;
     expect(
-      pending.find((s) => s.src === testId(3) && s.dst === testId(8))
+      pending.find((s) => s.src === a.id && s.dst === b.id)
     ).toBeUndefined();
-    // <id:8> has no seed edges, so a rejected pair must leave it edge-free
     const edges = JSON.parse(
-      (await runCommand(["get", testId(8), "--with-edges"], ctx)).stdout
+      (await runCommand(["get", a.id, "--with-edges"], ctx)).stdout
     ).edges;
     expect(edges.out).toEqual([]);
     expect(edges.in).toEqual([]);

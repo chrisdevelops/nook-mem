@@ -79,6 +79,18 @@ trace (search each file for the old kind names, ids, tags, and counts):
   search for old kind names / ids / tags and update; portability round-trip just needs the
   fixture to load.
 
+## Entanglement note (decided during execution: Path B)
+
+The `project` **archival cascade** in `update.ts` is exercised by `T7.5` via the standard
+graph, and `T8.4`/`T11.3` touch archived-project behavior — so the cascade could not be left
+for Phase 4 without breaking the fixture rewrite. It was therefore removed **in this phase**:
+the cascade block is stripped from `update.ts`, `T7.5` is deleted, and `T11.3` is converted to
+an `idea`/`shelved` closed hub. Phase 4's update.ts step is consequently already done.
+
+`add.test.ts` is **not** touched here: it independently uses `task`/`transaction`/`event`
+(which still exist in Phase 3) and stays green; it is retargeted in Phase 4 alongside the kind
+deletions (see phase-4 §5b).
+
 ## Do NOT (this phase)
 
 - Delete any `src/kinds/*.ts` file or edit `src/kinds/index.ts` — kinds stay at 23.

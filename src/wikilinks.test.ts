@@ -22,7 +22,7 @@ describe("wikilink resolver — pure function contract (TDD §5.2)", () => {
 
     const db = openDatabase(ctx.dbPath);
     const res = resolveWikilinks(
-      "Per [[square delayed CAPTURE gotchas]], wait for settlement.",
+      "Per [[prompt CACHING gotchas]], invalidate early.",
       db
     );
     db.close();
@@ -34,13 +34,19 @@ describe("wikilink resolver — pure function contract (TDD §5.2)", () => {
     const ctx = makeTestContext();
     await seedStandardGraph(ctx);
     // a second live node titled like <id:4>, differing only in case
-    await runCommand(["add", "person", "--title", "melinda"], ctx);
+    await runCommand(
+      ["add", "note", "--title", "anthropic context engineering"],
+      ctx
+    );
 
     const db = openDatabase(ctx.dbPath);
-    const res = resolveWikilinks("Ping [[Melinda]] tomorrow.", db);
+    const res = resolveWikilinks("See [[Anthropic context engineering]].", db);
     db.close();
 
-    expect(res).toEqual({ edges: [], unresolved: ["Melinda"] });
+    expect(res).toEqual({
+      edges: [],
+      unresolved: ["Anthropic context engineering"],
+    });
   });
 
   it("T-W.5 links to soft-deleted nodes → unresolved", async () => {
@@ -50,14 +56,14 @@ describe("wikilink resolver — pure function contract (TDD §5.2)", () => {
 
     const db = openDatabase(ctx.dbPath);
     const res = resolveWikilinks(
-      `By id [[${testId(5)}]] and by title [[Square delayed capture gotchas]].`,
+      `By id [[${testId(5)}]] and by title [[Prompt caching gotchas]].`,
       db
     );
     db.close();
 
     expect(res).toEqual({
       edges: [],
-      unresolved: [testId(5), "Square delayed capture gotchas"],
+      unresolved: [testId(5), "Prompt caching gotchas"],
     });
   });
 });
@@ -74,7 +80,7 @@ describe("wikilinks wired through add and update (TDD §5.2)", () => {
         "--title",
         "Call notes",
         "--body",
-        "Spoke to [[Melinda]] re [[No Such Node]].",
+        "Spoke re [[Anthropic context engineering]] and [[No Such Node]].",
       ],
       ctx
     );
@@ -100,7 +106,14 @@ describe("wikilinks wired through add and update (TDD §5.2)", () => {
     await seedStandardGraph(ctx);
     // A = <id:4> via wikilink; B = <id:5> via a direct references edge
     const added = await runCommand(
-      ["add", "note", "--title", "Call notes", "--body", "Ask [[Melinda]]."],
+      [
+        "add",
+        "note",
+        "--title",
+        "Call notes",
+        "--body",
+        "Ask [[Anthropic context engineering]].",
+      ],
       ctx
     );
     const id = JSON.parse(added.stdout).id;
@@ -112,7 +125,7 @@ describe("wikilinks wired through add and update (TDD §5.2)", () => {
         "update",
         id,
         "--body",
-        "Per [[Square delayed capture gotchas]] under [[Safekeep Recovery App]].",
+        "Per [[Prompt caching gotchas]] under [[Second brain memory layer]].",
       ],
       ctx
     );
