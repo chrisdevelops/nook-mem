@@ -35,17 +35,17 @@ describe("Item 5 — add (capture & find slice)", () => {
     const res = await runCommand(
       [
         "add",
-        "task",
+        "idea",
         "--title",
-        "Renew passport",
+        "Federated recall routing",
         "--payload",
-        '{"due_at":"2026-03-01","priority":"med"}',
+        '{"category":"product"}',
         "--tag",
         "admin",
         "--tag",
         "personal",
         "--status",
-        "open",
+        "committed",
         "--occurred-at",
         "2026-01-01T09:00:00.000Z",
       ],
@@ -55,19 +55,13 @@ describe("Item 5 — add (capture & find slice)", () => {
     expect(res.exitCode).toBe(0);
     const node = JSON.parse(res.stdout);
     expect(node).toMatchObject({
-      kind: "task",
-      title: "Renew passport",
-      payload: { due_at: "2026-03-01", priority: "med" },
-      status: "open",
+      kind: "idea",
+      title: "Federated recall routing",
+      payload: { category: "product" },
+      status: "committed",
       tags: ["admin", "personal"],
       occurred_at: "2026-01-01T09:00:00.000Z",
     });
-
-    const db = openDatabase(ctx.dbPath);
-    expect(db.get("SELECT due_at FROM nodes WHERE id = ?", node.id)).toEqual({
-      due_at: "2026-03-01",
-    });
-    db.close();
   });
 
   it("T5.3 payload validation failure writes nothing", async () => {
@@ -75,11 +69,11 @@ describe("Item 5 — add (capture & find slice)", () => {
     const res = await runCommand(
       [
         "add",
-        "transaction",
+        "insight",
         "--title",
-        "Coffee",
+        "Caching wins",
         "--payload",
-        '{"amount":"four","currency":"CAD","direction":"expense"}',
+        '{"confidence":"high"}',
       ],
       ctx
     );
@@ -88,7 +82,7 @@ describe("Item 5 — add (capture & find slice)", () => {
     expect(res.stdout).toBe("");
     const err = JSON.parse(res.stderr).error;
     expect(err.code).toBe("VALIDATION_FAILED");
-    expect(err.message).toContain("amount");
+    expect(err.message).toContain("confidence");
 
     const db = openDatabase(ctx.dbPath);
     expect(db.get("SELECT COUNT(*) AS n FROM nodes")?.n).toBe(0);
@@ -97,7 +91,7 @@ describe("Item 5 — add (capture & find slice)", () => {
 
   it("T5.4 invalid status for kind", async () => {
     const bad = await runCommand(
-      ["add", "task", "--title", "x", "--status", "someday"],
+      ["add", "idea", "--title", "x", "--status", "someday"],
       makeTestContext()
     );
     expect(bad.exitCode).toBe(1);
@@ -113,107 +107,16 @@ describe("Item 5 — add (capture & find slice)", () => {
 
   it("T5.4b default status applied per kind", async () => {
     const ctx = makeTestContext();
-    const task = JSON.parse(
-      (await runCommand(["add", "task", "--title", "Renew passport"], ctx))
+    const idea = JSON.parse(
+      (await runCommand(["add", "idea", "--title", "Loose thought"], ctx))
         .stdout
     );
-    expect(task.status).toBe("open");
+    expect(idea.status).toBe("raw");
 
-    const event = JSON.parse(
-      (
-        await runCommand(
-          [
-            "add",
-            "event",
-            "--title",
-            "Dentist",
-            "--payload",
-            '{"starts_at":"2026-01-20T15:00:00.000Z"}',
-          ],
-          ctx
-        )
-      ).stdout
+    // statusless kinds carry no status
+    const note = JSON.parse(
+      (await runCommand(["add", "note", "--title", "Jotting"], ctx)).stdout
     );
-    expect(event.status).toBe("planned");
-  });
-
-  it("T5.8 event timestamp convention: occurred_at mirrors starts_at", async () => {
-    const ctx = makeTestContext();
-    const event = JSON.parse(
-      (
-        await runCommand(
-          [
-            "add",
-            "event",
-            "--title",
-            "Dentist",
-            "--payload",
-            '{"starts_at":"2026-01-20T15:00:00.000Z"}',
-          ],
-          ctx
-        )
-      ).stdout
-    );
-    expect(event.occurred_at).toBe("2026-01-20T15:00:00.000Z");
-  });
-
-  it("T5.8b mirror is an invariant: explicit --occurred-at rejected, reschedule follows", async () => {
-    const ctx = makeTestContext();
-
-    const explicit = await runCommand(
-      [
-        "add",
-        "event",
-        "--title",
-        "Dentist",
-        "--occurred-at",
-        "2026-01-19T00:00:00.000Z",
-        "--payload",
-        '{"starts_at":"2026-01-20T15:00:00.000Z"}',
-      ],
-      ctx
-    );
-    expect(explicit.exitCode).toBe(1);
-    expect(JSON.parse(explicit.stderr).error.code).toBe("INVALID_ARGS");
-
-    const { id } = JSON.parse(
-      (
-        await runCommand(
-          [
-            "add",
-            "event",
-            "--title",
-            "Dentist",
-            "--payload",
-            '{"starts_at":"2026-01-20T15:00:00.000Z"}',
-          ],
-          ctx
-        )
-      ).stdout
-    );
-
-    // rescheduling via payload-merge moves occurred_at with it
-    const moved = JSON.parse(
-      (
-        await runCommand(
-          [
-            "update",
-            id,
-            "--payload-merge",
-            '{"starts_at":"2026-01-21T15:00:00.000Z"}',
-          ],
-          ctx
-        )
-      ).stdout
-    );
-    expect(moved.occurred_at).toBe("2026-01-21T15:00:00.000Z");
-
-    // explicit --occurred-at on update is rejected for events too
-    const explicitUpdate = await runCommand(
-      ["update", id, "--occurred-at", "2026-01-22T00:00:00.000Z"],
-      ctx
-    );
-    expect(explicitUpdate.exitCode).toBe(1);
-    expect(JSON.parse(explicitUpdate.stderr).error.code).toBe("INVALID_ARGS");
+    expect(note.status).toBeNull();
   });
 });

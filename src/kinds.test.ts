@@ -2,31 +2,7 @@ import { describe, expect, it } from "vitest";
 import { runCommand } from "./run-command";
 import { makeTestContext } from "./testing";
 
-const ALL_KINDS = [
-  "note",
-  "project",
-  "doc",
-  "task",
-  "source",
-  "chunk",
-  "insight",
-  "person",
-  "event",
-  "idea",
-  "list",
-  "list_item",
-  "meal",
-  "symptom",
-  "visit",
-  "lab_result",
-  "transaction",
-  "subscription",
-  "mood",
-  "sleep",
-  "activity",
-  "measurement",
-  "medication",
-];
+const ALL_KINDS = ["note", "doc", "source", "chunk", "insight", "idea"];
 
 describe("Item 3 — kind registry", () => {
   it("T3.1 list kinds", async () => {
@@ -44,13 +20,13 @@ describe("Item 3 — kind registry", () => {
   });
 
   it("T3.2 single kind", async () => {
-    const task = JSON.parse(
-      (await runCommand(["kinds", "task"], makeTestContext())).stdout
+    const idea = JSON.parse(
+      (await runCommand(["kinds", "idea"], makeTestContext())).stdout
     );
-    expect(task.statuses).toEqual(["open", "in_progress", "done", "dropped"]);
-    expect(task.default_status).toBe("open");
-    expect(Object.keys(task.payload_schema.properties)).toEqual(
-      expect.arrayContaining(["due_at", "priority"])
+    expect(idea.statuses).toEqual(["raw", "exploring", "committed", "shelved"]);
+    expect(idea.default_status).toBe("raw");
+    expect(Object.keys(idea.payload_schema.properties)).toEqual(
+      expect.arrayContaining(["category"])
     );
 
     const note = JSON.parse(
