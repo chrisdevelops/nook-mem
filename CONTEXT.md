@@ -26,8 +26,8 @@ A distilled claim, linked `derived_from` → its source(s), with an optional `co
 _Avoid_: fact, conclusion (as the node)
 
 **Source**:
-Provenance for external material — `source_type` is one of youtube/podcast/article/conversation, plus optional url/author/published*at. The trust-weighting premise (local sources over web search) rests on this structured origin.
-\_Avoid*: link, reference (as the node — `references` is an edge)
+Provenance for external material — `source_type` is one of youtube/podcast/article/conversation, plus optional `url`/`author`/`published_at`. The trust-weighting premise (local sources over web search) rests on this structured origin.
+_Avoid_: link, reference (as the node — `references` is an edge)
 
 **Doc**:
 Durable project knowledge: a spec, decision, runbook, or reference (`doc_type`), optionally scoped to a `project_slug`.
