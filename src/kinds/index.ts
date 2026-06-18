@@ -17,11 +17,3 @@ export const KINDS: Record<string, KindDef> = {
 };
 
 export type { KindDef };
-
-/** Statuses outside terminalStatuses; [] for statusless kinds. */
-export function nonTerminalStatuses(kind: string): string[] {
-  const def = KINDS[kind];
-  if (!def?.statuses) return [];
-  const terminal = def.terminalStatuses ?? [];
-  return def.statuses.filter((s) => !terminal.includes(s));
-}

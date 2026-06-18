@@ -13,7 +13,7 @@ const WIKILINK = /\[\[([^[\]\n]+)\]\]/g;
  * The reference-resolution rule (SPEC §5.1): an exact id of a live node
  * wins, else live nodes whose title matches exactly, case-insensitively —
  * optionally scoped to one kind. Callers interpret zero/many matches
- * (wikilinks: unresolved; report --project: NOT_FOUND/ambiguous).
+ * (wikilinks: unresolved).
  */
 export function resolveNodeRef(
   db: Db,

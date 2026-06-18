@@ -235,7 +235,7 @@ describe("Item 12 — related (pure graph neighborhood)", () => {
 
     expect(res.exitCode).toBe(0);
     const items = JSON.parse(res.stdout) as Array<Record<string, unknown>>;
-    // <id:2> (open task) and <id:3> (done task — closed stays visible here)
+    // <id:2> (committed idea) and <id:3> (shelved idea — terminal stays visible here)
     expect(items.map((i) => i.id).sort()).toEqual([testId(2), testId(3)]);
     for (const item of items) {
       expect(Object.keys(item).sort()).toEqual([
