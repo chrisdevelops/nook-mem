@@ -33,7 +33,7 @@ bun --version
 bun install --global github:chrisdevelops/nook-mem
 
 # pin to a released tag for a reproducible install:
-bun install --global github:chrisdevelops/nook-mem#v0.5.1
+bun install --global github:chrisdevelops/nook-mem#v0.1.0
 ```
 
 The `github:` shorthand fetches through the public GitHub tarball API, so it
@@ -118,7 +118,7 @@ applied — that's the end-to-end proof the install is wired up correctly.
 
 ```sh
 # upgrade — re-run the global install at a newer tag
-bun install --global github:chrisdevelops/nook-mem#v0.5.2
+bun install --global github:chrisdevelops/nook-mem#v0.2.0
 
 # uninstall (your memory.db is left untouched)
 bun remove --global @nook/mem
