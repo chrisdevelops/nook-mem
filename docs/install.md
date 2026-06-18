@@ -30,10 +30,10 @@ bun --version
 ### From GitHub (primary, reproducible)
 
 ```sh
-bun install --global github:chrisdevelops/nook-kb
+bun install --global github:chrisdevelops/nook-mem
 
 # pin to a released tag for a reproducible install:
-bun install --global github:chrisdevelops/nook-kb#v0.5.1
+bun install --global github:chrisdevelops/nook-mem#v0.5.1
 ```
 
 The `github:` shorthand fetches through the public GitHub tarball API, so it
@@ -41,14 +41,14 @@ only works while the repo is public. For a private repo or fork, install over
 git instead (uses your SSH key / git credentials):
 
 ```sh
-bun install --global git+ssh://git@github.com/chrisdevelops/nook-kb.git
+bun install --global git+ssh://git@github.com/chrisdevelops/nook-mem.git
 ```
 
 ### From a local clone
 
 ```sh
-git clone git@github.com:chrisdevelops/nook-kb.git
-bun install --global ./nook-kb
+git clone git@github.com:chrisdevelops/nook-mem.git
+bun install --global ./nook-mem
 ```
 
 ### Local development link (edits go live immediately)
@@ -56,7 +56,7 @@ bun install --global ./nook-kb
 Use this on your dev machine when you want `mem` to track your working tree:
 
 ```sh
-cd nook-kb
+cd nook-mem
 bun install            # installs dev deps; husky git hooks get set up here
 bun link               # registers @nook/mem
 bun link @nook/mem     # creates the global `mem` shim pointing at this checkout
@@ -118,7 +118,7 @@ applied — that's the end-to-end proof the install is wired up correctly.
 
 ```sh
 # upgrade — re-run the global install at a newer tag
-bun install --global github:chrisdevelops/nook-kb#v0.5.2
+bun install --global github:chrisdevelops/nook-mem#v0.5.2
 
 # uninstall (your memory.db is left untouched)
 bun remove --global @nook/mem

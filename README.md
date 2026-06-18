@@ -9,7 +9,7 @@ One SQLite-backed memory layer shared by every agent on this machine. JSON to st
 Requires [Bun](https://bun.sh) (>= 1.2) on the target machine:
 
 ```sh
-bun install --global github:chrisdevelops/nook-kb
+bun install --global github:chrisdevelops/nook-mem
 ```
 
 This links a `mem` command into `~/.bun/bin` (`%USERPROFILE%\.bun\bin` on
