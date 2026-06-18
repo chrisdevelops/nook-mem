@@ -16,7 +16,7 @@ For the development workflow, see docs/agents/workflow.md.
 
 ### Issue tracker
 
-Issues and PRDs live in GitHub Issues (`chrisdevelops/nook-kb`) via the `gh` CLI. See `docs/agents/issue-tracker.md`.
+Issues and PRDs live in GitHub Issues (`chrisdevelops/nook-mem`) via the `gh` CLI. See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 
