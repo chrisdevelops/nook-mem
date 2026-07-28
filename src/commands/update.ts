@@ -1,3 +1,5 @@
+import { rebuildSourceChunks } from "../chunks";
+import type { Config } from "../config";
 import type { Context } from "../context";
 import { UserError } from "../errors";
 import { ftsUpsert } from "../fts";
@@ -31,6 +33,7 @@ function mergePatch(
 export function updateCommand(
   db: Db,
   ctx: Context,
+  config: Config,
   id: string,
   args: UpdateArgs
 ): unknown {
@@ -68,6 +71,12 @@ export function updateCommand(
   const body = args.body ?? (row.body as string);
   const now = ctx.clock().toISOString();
 
+  // only `source` auto-chunks, and only a body that actually changed
+  // rebuilds the layer; the counters are reported whenever the caller
+  // passed --body, so "0 removed, 0 created" reads as a confirmed no-op
+  const chunksReported = row.kind === "source" && args.body !== undefined;
+  const rechunk = chunksReported && body !== (row.body as string);
+
   // Mirror invariant re-fires on any write that changes the source field
   let occurredAt = args.occurredAt ?? (row.occurred_at as string | null);
   if (def.occurredAtSource) {
@@ -95,12 +104,31 @@ export function updateCommand(
     // body change re-resolves wikilinks, diffed origin-scoped (SPEC §5.1)
     const wiki =
       args.body === undefined ? undefined : applyWikilinks(db, ctx, id, body);
+
+    // …and rebuilds the chunk layer, which otherwise keeps answering
+    // queries with text the source no longer contains. An unchanged body
+    // is a no-op: re-syncing every source must not churn every chunk id.
+    const chunks = rechunk
+      ? rebuildSourceChunks(
+          db,
+          ctx,
+          { id, title, body },
+          config.get("chunk.budget_tokens") as number
+        )
+      : undefined;
     db.exec("COMMIT");
 
     const updated = db.get("SELECT * FROM nodes WHERE id = ?", id)!;
     let res = nodeResponse(updated, nodeTags(db, id));
     if (wiki !== undefined) {
       res = { ...res, unresolved_links: wiki.unresolved };
+    }
+    if (chunksReported) {
+      res = {
+        ...res,
+        chunks_created: chunks?.created ?? 0,
+        chunks_removed: chunks?.removed ?? 0,
+      };
     }
     return res;
   } catch (e) {

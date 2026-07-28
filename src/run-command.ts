@@ -159,7 +159,7 @@ export async function runCommand(
     .option("--occurred-at <iso>", "new occurred_at")
     .action((id: string, opts: UpdateArgs & Record<string, unknown>) => {
       withDb((db) =>
-        updateCommand(db, ctx, id, {
+        updateCommand(db, ctx, config, id, {
           title: opts.title,
           body: opts.body,
           payloadMerge: opts.payloadMerge,
@@ -229,6 +229,7 @@ export async function runCommand(
     .option("--limit <n>", "max results")
     .option("--hops <n>", "graph expansion depth (1-3)")
     .option("--include-closed", "include terminal-state nodes")
+    .option("--raw", "text is an FTS5 expression, not literal terms")
     .option("--human", "markdown output")
     .action(
       (
@@ -242,6 +243,7 @@ export async function runCommand(
           limit?: string;
           hops?: string;
           includeClosed?: boolean;
+          raw?: boolean;
           human?: boolean;
         }
       ) => {
@@ -257,6 +259,7 @@ export async function runCommand(
             limit: parseLimit(opts.limit),
             hops: parseHops(opts.hops),
             includeClosed: opts.includeClosed,
+            raw: opts.raw,
           });
           stdout = opts.human ? renderHuman(hits) : JSON.stringify(hits);
         } finally {

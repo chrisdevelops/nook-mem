@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { chunkTranscript } from "./chunker";
 
+/** The estimator the chunker budgets against (TDD §5.1). */
+const tokens = (s: string): number => Math.ceil(s.length / 4);
+
 /** ~25 tokens of prose (chars/4 estimator) with a distinguishing number. */
 function para(n: number): string {
   return `Paragraph ${n} talks about the topic at hand in a couple of sentences. It keeps going just long enough to carry some weight.`;
@@ -83,5 +86,59 @@ describe("chunker — pure function contract (TDD §5.1)", () => {
   it("T-C.6 deterministic", () => {
     const body = Array.from({ length: 40 }, (_, i) => para(i + 1)).join("\n\n");
     expect(chunkTranscript(body, 250)).toEqual(chunkTranscript(body, 250));
+  });
+
+  it("T-C.7 no sentence punctuation still splits, within budget", () => {
+    // auto-captions: one line, 30k words, no . ! ? and no newline
+    const body = Array.from({ length: 30_000 }, (_, i) => `word${i}`).join(" ");
+    const budget = 3000;
+
+    const chunks = chunkTranscript(body, budget);
+
+    expect(chunks.length).toBeGreaterThan(1);
+    for (const c of chunks) expect(tokens(c.text)).toBeLessThanOrEqual(budget);
+    // whitespace-run joins restore the input
+    expect(chunks.map((c) => c.text).join(" ")).toBe(body);
+  });
+
+  it("T-C.7b a 50k-char unpunctuated line round-trips within budget", () => {
+    // 1250 forty-char words, one line, no punctuation at all
+    const body = Array.from({ length: 1250 }, () => "z".repeat(39)).join(" ");
+    expect(body.length).toBeGreaterThan(48_000);
+
+    const chunks = chunkTranscript(body, 200);
+
+    expect(chunks.length).toBeGreaterThan(1);
+    for (const c of chunks) expect(tokens(c.text)).toBeLessThanOrEqual(200);
+    expect(chunks.map((c) => c.text).join(" ")).toBe(body);
+  });
+
+  it("T-C.8 a word longer than the budget is its own chunk, never cut", () => {
+    const giant = "x".repeat(1000); // 250 tokens against a 50-token budget
+    const filler = Array.from({ length: 100 }, (_, i) => `word${i}`).join(" ");
+    const body = `${filler} ${giant} ${filler}`;
+
+    const chunks = chunkTranscript(body, 50);
+
+    expect(chunks.some((c) => c.text === giant)).toBe(true);
+    for (const c of chunks) {
+      if (c.text === giant) continue;
+      expect(tokens(c.text)).toBeLessThanOrEqual(50);
+    }
+  });
+
+  it("T-C.9 a runt accumulation folds into the oversized split that follows", () => {
+    const runt = "A short intro line.";
+    const huge = Array.from(
+      { length: 200 },
+      (_, i) => `Sentence ${i} of the wall of text that follows the intro.`
+    ).join(" ");
+    const body = `${runt}\n\n${huge}`;
+
+    const chunks = chunkTranscript(body, 250);
+
+    expect(chunks[0]!.text.startsWith(runt)).toBe(true);
+    expect(chunks[0]!.text).not.toBe(runt); // not emitted alone
+    for (const c of chunks) expect(tokens(c.text)).toBeLessThanOrEqual(250);
   });
 });

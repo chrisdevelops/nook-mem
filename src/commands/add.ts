@@ -1,4 +1,4 @@
-import { chunkTranscript } from "../chunker";
+import { createSourceChunks } from "../chunks";
 import type { Config } from "../config";
 import type { Context } from "../context";
 import { createEdge } from "../edges";
@@ -20,43 +20,6 @@ export type AddArgs = {
   status?: string;
   occurredAt?: string;
 };
-
-/**
- * Auto-chunk a long source (SPEC §4.1): chunk nodes titled
- * "<source title> (n/total)", part_of edges back, source keeps full body.
- */
-function chunkSource(
-  db: Db,
-  ctx: Context,
-  source: { id: string; title: string; body: string },
-  budget: number
-): number {
-  const pieces = chunkTranscript(source.body, budget);
-  if (pieces.length <= 1) return 0;
-  for (const piece of pieces) {
-    const chunkId = ctx.generateId();
-    const now = ctx.clock().toISOString();
-    const title = `${source.title} (${piece.position}/${pieces.length})`;
-    db.run(
-      `INSERT INTO nodes (id, kind, title, body, payload, status, occurred_at, created_at, updated_at)
-       VALUES (?, 'chunk', ?, ?, ?, NULL, NULL, ?, ?)`,
-      chunkId,
-      title,
-      piece.text,
-      JSON.stringify({ position: piece.position }),
-      now,
-      now
-    );
-    createEdge(db, ctx, {
-      src: chunkId,
-      dst: source.id,
-      rel: "part_of",
-      origin: "direct",
-    });
-    ftsUpsert(db, { id: chunkId, title, body: piece.text }, []);
-  }
-  return pieces.length;
-}
 
 export function addCommand(
   db: Db,
@@ -125,7 +88,7 @@ export function addCommand(
     ftsUpsert(db, { id, title: args.title, body }, args.tags);
     const chunksCreated =
       args.kind === "source"
-        ? chunkSource(
+        ? createSourceChunks(
             db,
             ctx,
             { id, title: args.title, body },

@@ -1,5 +1,7 @@
 import type { Config } from "../config";
 import type { Context } from "../context";
+import { UserError } from "../errors";
+import { isMatchSyntaxError, literalMatchExpression } from "../fts";
 import { KINDS } from "../kinds";
 import type { Db } from "../sqlite";
 
@@ -13,6 +15,7 @@ export type QueryArgs = {
   limit?: number;
   hops?: number;
   includeClosed?: boolean;
+  raw?: boolean;
 };
 
 export type QueryHit = {
@@ -158,6 +161,40 @@ export function expandFromSeeds(
   return visited;
 }
 
+/**
+ * FTS seeding (SPEC §5.2 step 1), BM25 weighted title > tags > body. A match
+ * expression FTS5 cannot parse is the caller's error, so it is reported as
+ * INVALID_ARGS instead of leaking SQLite internals as SYSTEM (issue #3).
+ */
+function ftsSeeds(
+  db: Db,
+  seedWhere: string,
+  match: string,
+  seedCap: number
+): ReturnType<Db["all"]> {
+  try {
+    return db.all(
+      `SELECT n.id, n.kind, n.title, n.occurred_at, n.created_at,
+              snippet(nodes_fts, -1, '<b>', '</b>', '…', 12) AS snip,
+              -bm25(nodes_fts, 0.0, 10.0, 1.0, 5.0) AS score
+       FROM nodes_fts
+       JOIN nodes n ON n.id = nodes_fts.node_id
+       WHERE nodes_fts MATCH ? AND ${seedWhere}
+       ORDER BY bm25(nodes_fts, 0.0, 10.0, 1.0, 5.0)
+       LIMIT ?`,
+      match,
+      seedCap
+    );
+  } catch (err) {
+    if (!isMatchSyntaxError(err)) throw err;
+    const detail = err instanceof Error ? err.message : String(err);
+    throw new UserError(
+      "INVALID_ARGS",
+      `not a valid FTS5 match expression: ${detail}`
+    );
+  }
+}
+
 export function queryCommand(
   db: Db,
   ctx: Context,
@@ -167,6 +204,9 @@ export function queryCommand(
   const limit = args.limit ?? (config.get("query.default_limit") as number);
 
   if (args.text !== undefined && args.text !== "") {
+    // literal by default (issue #3); --raw is the opt-in to FTS5 operators
+    const match = args.raw ? args.text : literalMatchExpression(args.text);
+    if (match === null) return [];
     const w1 = config.get("query.weights.fts") as number;
     const weights = graphWeights(config);
     const maxHops = args.hops ?? 1;
@@ -184,18 +224,7 @@ export function queryCommand(
     // headroom for post-expansion filters and chunk dedup; a tunable,
     // not a contract (TDD §6).
     const seedCap = limit * 5;
-    const seeds = db.all(
-      `SELECT n.id, n.kind, n.title, n.occurred_at, n.created_at,
-              snippet(nodes_fts, -1, '<b>', '</b>', '…', 12) AS snip,
-              -bm25(nodes_fts, 0.0, 10.0, 1.0, 5.0) AS score
-       FROM nodes_fts
-       JOIN nodes n ON n.id = nodes_fts.node_id
-       WHERE nodes_fts MATCH ? AND ${seedWhere}
-       ORDER BY bm25(nodes_fts, 0.0, 10.0, 1.0, 5.0)
-       LIMIT ?`,
-      args.text,
-      seedCap
-    );
+    const seeds = ftsSeeds(db, seedWhere, match, seedCap);
     const maxBm25 = (seeds[0]?.score as number) || 1;
     const hits: QueryHit[] = seeds.map((r) => ({
       id: r.id as string,

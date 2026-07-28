@@ -215,3 +215,113 @@ describe("Item 4/8 — FTS sync + query (capture & find slice)", () => {
     expect(keys.indexOf(testId(7))).toBeLessThan(keys.indexOf(testId(6))); // 14:00 before 08:00
   });
 });
+
+describe("issue #3 — query text is literal by default, operators behind --raw", () => {
+  /** `mem query …` — the full result, so exit code and stderr stay assertable. */
+  async function findIds(
+    ctx: ReturnType<typeof makeTestContext>,
+    args: string[]
+  ): Promise<{ exitCode: number; stdout: string; stderr: string }> {
+    return runCommand(["query", ...args], ctx);
+  }
+
+  it("T3.1 a hyphenated term is a literal phrase, not a NOT operator", async () => {
+    const ctx = makeTestContext();
+    const added = JSON.parse(
+      (
+        await runCommand(
+          [
+            "add",
+            "note",
+            "--title",
+            "e2e-test2 harness",
+            "--tag",
+            "claude-code",
+          ],
+          ctx
+        )
+      ).stdout
+    );
+
+    for (const text of ["e2e-test2", "claude-code", "a-b-c"]) {
+      const res = await findIds(ctx, [text]);
+      expect(res.exitCode, `${text} exit`).toBe(0);
+      expect(res.stderr, `${text} stderr`).toBe("");
+    }
+    const hits = JSON.parse((await findIds(ctx, ["claude-code"])).stdout);
+    expect(hits.map((h: { id: string }) => h.id)).toEqual([added.id]);
+  });
+
+  it("T3.2 apostrophes, decimals, question marks and colons never reach FTS5 as syntax", async () => {
+    const ctx = makeTestContext();
+    await runCommand(
+      [
+        "add",
+        "note",
+        "--title",
+        "software 3.0",
+        "--body",
+        "what does the agent's RAG: pipeline do",
+      ],
+      ctx
+    );
+
+    // implicit AND is unchanged; only the punctuation handling is under test,
+    // so the question differs from the body by its trailing "?" alone
+    const cases = [
+      "agent's",
+      "software 3.0",
+      "what does the agent's RAG: pipeline do?",
+      "RAG:",
+    ];
+    for (const text of cases) {
+      const res = await findIds(ctx, [text]);
+      expect(res.exitCode, `${text} exit`).toBe(0);
+      expect(res.stderr, `${text} stderr`).toBe("");
+      expect(JSON.parse(res.stdout).length, `${text} hits`).toBeGreaterThan(0);
+    }
+  });
+
+  it("T3.3 a bare OR is a literal term by default and an operator under --raw", async () => {
+    const ctx = makeTestContext();
+    const vibe = JSON.parse(
+      (await runCommand(["add", "note", "--title", "vibe coding"], ctx)).stdout
+    );
+    const agents = JSON.parse(
+      (await runCommand(["add", "note", "--title", "agents at work"], ctx))
+        .stdout
+    );
+
+    // literal: every token must match, including the token "OR" — nothing has it
+    const literal = JSON.parse(
+      (await findIds(ctx, ["vibe coding OR agents"])).stdout
+    );
+    expect(literal).toEqual([]);
+
+    // raw: FTS5 disjunction, both notes match
+    const raw = JSON.parse(
+      (await findIds(ctx, ["vibe coding OR agents", "--raw"])).stdout
+    );
+    expect(raw.map((h: { id: string }) => h.id).sort()).toEqual(
+      [vibe.id, agents.id].sort()
+    );
+  });
+
+  it("T3.4 --raw with unparseable syntax is INVALID_ARGS, never SYSTEM", async () => {
+    const ctx = makeTestContext();
+    const res = await findIds(ctx, ["foo-bar", "--raw"]);
+
+    expect(res.exitCode).toBe(1);
+    expect(res.stdout).toBe("");
+    expect(JSON.parse(res.stderr).error.code).toBe("INVALID_ARGS");
+  });
+
+  it("T3.5 text with no searchable token is an empty result, not an error", async () => {
+    const ctx = makeTestContext();
+    await seedStandardGraph(ctx);
+
+    const res = await findIds(ctx, ["???"]);
+    expect(res.exitCode).toBe(0);
+    expect(JSON.parse(res.stdout)).toEqual([]);
+  });
+});

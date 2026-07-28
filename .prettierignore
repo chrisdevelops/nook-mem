@@ -1,5 +1,5 @@
 # Vendored skills — reformatting breaks skills-lock.json hashes
 .claude/skills/
-# Hand-authored spec documents
-docs/SPEC.md
-docs/TDD.md
+# Hand-authored spec documents — the fork moved these under docs/archive/;
+# prettier reads their underscores as emphasis and corrupts the text
+docs/archive/

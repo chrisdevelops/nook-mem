@@ -1,3 +1,4 @@
+import { cascadeDeleteChunks, cascadeRestoreChunks } from "../chunks";
 import type { Config } from "../config";
 import type { Context } from "../context";
 import { ftsUpsert } from "../fts";
@@ -5,7 +6,7 @@ import { loadLiveNode, loadNode, nodeTags } from "../nodes";
 import type { Db } from "../sqlite";
 
 export function deleteCommand(db: Db, ctx: Context, id: string): unknown {
-  loadLiveNode(db, id); // second delete is NOT_FOUND (T6.5c)
+  const row = loadLiveNode(db, id); // second delete is NOT_FOUND (T6.5c)
   const deletedAt = ctx.clock().toISOString();
   db.exec("BEGIN");
   try {
@@ -16,6 +17,10 @@ export function deleteCommand(db: Db, ctx: Context, id: string): unknown {
       id
     );
     db.run("DELETE FROM nodes_fts WHERE node_id = ?", id);
+    // chunks are CLI-owned children: created with the source, reclaimed
+    // with it. Left live they keep the deleted document searchable, and
+    // purge can never collect what was never marked deleted.
+    if (row.kind === "source") cascadeDeleteChunks(db, id, deletedAt);
     db.exec("COMMIT");
   } catch (e) {
     db.exec("ROLLBACK");
@@ -40,6 +45,9 @@ export function restoreCommand(db: Db, ctx: Context, id: string): unknown {
         { id, title: row.title as string, body: row.body as string },
         nodeTags(db, id)
       );
+      if (row.kind === "source") {
+        cascadeRestoreChunks(db, ctx, id, row.deleted_at as string);
+      }
       db.exec("COMMIT");
     } catch (e) {
       db.exec("ROLLBACK");

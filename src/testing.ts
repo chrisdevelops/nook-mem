@@ -58,7 +58,7 @@ export async function addNode(
  *   <id:3> idea  "Recall dedup strategy"        shelved (terminal)        part_of <id:1>
  *   <id:4> doc   "Anthropic context engineering"
  *   <id:5> note  "Prompt caching gotchas"       distinctive body          about   <id:4>
- *   <id:6> source "Karpathy agentic systems talk"  occurred 08:00  tag topic/agents
+ *   <id:6> source "Karpathy agentic systems talk"  published 08:00  tag topic/agents
  *   <id:7> insight "Guardrails beat instructions"  occurred 14:00  tag topic/sqlite
  *   <id:8> chunk "Transcript segment one"        position 0
  */
@@ -108,10 +108,9 @@ export async function seedStandardGraph(ctx: Context): Promise<void> {
     "source",
     "--title",
     "Karpathy agentic systems talk",
+    // sources derive occurred_at from published_at (SPEC §3.1 mirror)
     "--payload",
-    '{"source_type":"youtube"}',
-    "--occurred-at",
-    "2026-01-01T08:00:00.000Z",
+    '{"source_type":"youtube","published_at":"2026-01-01T08:00:00.000Z"}',
     "--tag",
     "topic/agents",
   ]); // <id:6>

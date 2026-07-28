@@ -184,6 +184,19 @@ describe("Item 6 — get / update / delete / restore / purge", () => {
     expect(JSON.parse(missing.stderr).error.code).toBe("NOT_FOUND");
   });
 
+  it("delete on an idea does not cascade to its part_of children", async () => {
+    const ctx = makeTestContext();
+    await seedStandardGraph(ctx);
+
+    await runCommand(["delete", testId(1)], ctx);
+
+    // user-authored part_of links are filing, not ownership
+    for (const child of [testId(2), testId(3)]) {
+      const node = JSON.parse((await runCommand(["get", child], ctx)).stdout);
+      expect(node.deleted_at).toBeNull();
+    }
+  });
+
   it("T6.6 purge hard-deletes past the window and cascades", async () => {
     const ctx = makeTestContext();
     await seedStandardGraph(ctx);
@@ -214,5 +227,135 @@ describe("Item 6 — get / update / delete / restore / purge", () => {
     expect(
       JSON.parse((await runCommand(["get", testId(2)], ctx)).stdout).id
     ).toBe(testId(2));
+  });
+});
+
+/** A source long enough to chunk, every paragraph naming zebrafish. */
+const ZEBRAFISH = Array.from(
+  { length: 370 },
+  (_, i) =>
+    `Paragraph ${i + 1} discusses zebrafish telemetry at length, wandering through examples the way transcripts do.`
+).join("\n\n");
+
+async function addChunkedSource(ctx: ReturnType<typeof makeTestContext>) {
+  const res = await runCommand(
+    [
+      "add",
+      "source",
+      "--title",
+      "Zebrafish Doc",
+      "--payload",
+      '{"source_type":"article"}',
+      "--body",
+      ZEBRAFISH,
+    ],
+    ctx
+  );
+  const source = JSON.parse(res.stdout);
+  expect(source.chunks_created).toBeGreaterThan(1);
+  return source as { id: string; chunks_created: number };
+}
+
+function chunkState(dbPath: string) {
+  const db = openDatabase(dbPath);
+  const state = {
+    live: db.get(
+      "SELECT COUNT(*) AS n FROM nodes WHERE kind = 'chunk' AND deleted_at IS NULL"
+    )!.n as number,
+    total: db.get("SELECT COUNT(*) AS n FROM nodes WHERE kind = 'chunk'")!
+      .n as number,
+    indexed: db.get(
+      "SELECT COUNT(*) AS n FROM nodes_fts JOIN nodes n ON n.id = nodes_fts.node_id WHERE n.kind = 'chunk'"
+    )!.n as number,
+    partOfEdges: db.get(
+      "SELECT COUNT(*) AS n FROM edges WHERE rel = 'part_of'"
+    )!.n as number,
+  };
+  db.close();
+  return state;
+}
+
+describe("chunk lifecycle — delete / restore / purge cascade (defect 02)", () => {
+  it("delete cascades to a source's chunks and clears them from recall", async () => {
+    const ctx = makeTestContext();
+    const source = await addChunkedSource(ctx);
+    expect(
+      JSON.parse(
+        (await runCommand(["query", "zebrafish telemetry"], ctx)).stdout
+      )
+    ).not.toEqual([]);
+
+    await runCommand(["delete", source.id], ctx);
+
+    expect(
+      JSON.parse(
+        (await runCommand(["query", "zebrafish telemetry"], ctx)).stdout
+      )
+    ).toEqual([]);
+    const state = chunkState(ctx.dbPath);
+    expect(state.live).toBe(0);
+    expect(state.indexed).toBe(0);
+    expect(state.total).toBe(source.chunks_created);
+  });
+
+  it("restore is the exact inverse: chunks come back and recall matches", async () => {
+    const ctx = makeTestContext();
+    const source = await addChunkedSource(ctx);
+    // recency decay moves with the clock, so compare what the query
+    // resolved to, not the float it scored
+    const recall = async () =>
+      (
+        JSON.parse(
+          (await runCommand(["query", "zebrafish telemetry"], ctx)).stdout
+        ) as Array<{ id: string; title: string; snippet: string }>
+      ).map((h) => [h.id, h.title, h.snippet]);
+    const before = await recall();
+
+    await runCommand(["delete", source.id], ctx);
+    const res = await runCommand(["restore", source.id], ctx);
+
+    expect(res.exitCode).toBe(0);
+    expect(chunkState(ctx.dbPath)).toMatchObject({
+      live: source.chunks_created,
+      indexed: source.chunks_created,
+    });
+    expect(await recall()).toEqual(before);
+  });
+
+  it("purge after delete leaves no chunk rows, edges, or ghost hits", async () => {
+    const ctx = makeTestContext();
+    const source = await addChunkedSource(ctx);
+
+    await runCommand(["delete", source.id], ctx);
+    const purged = await runCommand(["purge", "--older-than", "0"], ctx);
+
+    expect(JSON.parse(purged.stdout).purged).toBe(source.chunks_created + 1);
+    expect(chunkState(ctx.dbPath)).toEqual({
+      live: 0,
+      total: 0,
+      indexed: 0,
+      partOfEdges: 0,
+    });
+    expect(
+      JSON.parse(
+        (await runCommand(["query", "zebrafish telemetry"], ctx)).stdout
+      )
+    ).toEqual([]);
+  });
+
+  it("a chunk deleted on its own is not resurrected by restoring the source", async () => {
+    const ctx = makeTestContext();
+    const source = await addChunkedSource(ctx);
+    const db = openDatabase(ctx.dbPath);
+    const loner = db.get(
+      "SELECT id FROM nodes WHERE kind = 'chunk' ORDER BY id LIMIT 1"
+    )!.id as string;
+    db.close();
+
+    await runCommand(["delete", loner], ctx);
+    await runCommand(["delete", source.id], ctx);
+    await runCommand(["restore", source.id], ctx);
+
+    expect(chunkState(ctx.dbPath).live).toBe(source.chunks_created - 1);
   });
 });

@@ -38,7 +38,7 @@ describe("smoke — real binary", () => {
     const db = openDatabase(join(dataHome, "nook", "memory.db"));
     const rows = db.all("SELECT version FROM schema_migrations");
     db.close();
-    expect(rows.map((r) => r.version)).toEqual([1]);
+    expect(rows.map((r) => r.version)).toEqual([1, 2]);
   });
 
   it("T8.9 --human query output is markdown, not JSON", async () => {

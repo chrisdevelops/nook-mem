@@ -1,6 +1,8 @@
 export type Chunk = { position: number; text: string };
 
 const DEFAULT_BUDGET = 3000;
+/** An accumulation this far under budget is a runt, not a chunk (T-C.9). */
+const RUNT_SHARE = 0.25;
 /** Token estimator: chars/4 (TDD §5.1 — precision is not the contract). */
 const tokens = (s: string): number => Math.ceil(s.length / 4);
 
@@ -54,6 +56,46 @@ function splitSentences(text: string, budget: number): string[] {
   return pieces;
 }
 
+/**
+ * Last tier below sentences (T-C.7): pack whole words greedily on whitespace
+ * runs. Auto-captions arrive as one unpunctuated line, where splitSentences
+ * finds no boundary and hands back the whole body — over budget by an
+ * unbounded factor. Pieces are exact slices from first word char to last, so
+ * rejoining them on whitespace reproduces the input. A single word longer
+ * than the budget is emitted alone, over budget: the alternative is cutting
+ * mid-word, which the chunker never does.
+ */
+function splitWords(text: string, budget: number): string[] {
+  const pieces: string[] = [];
+  let start = -1;
+  let end = -1;
+  for (const m of text.matchAll(/\S+/g)) {
+    const wordStart = m.index;
+    const wordEnd = wordStart + m[0].length;
+    if (start < 0) {
+      start = wordStart;
+    } else if (tokens(text.slice(start, wordEnd)) > budget) {
+      pieces.push(text.slice(start, end));
+      start = wordStart;
+    }
+    end = wordEnd;
+  }
+  if (start >= 0) pieces.push(text.slice(start, end));
+  return pieces;
+}
+
+/**
+ * The budget guarantee chunkSource depends on: sentences first, whitespace
+ * as the backstop, so every piece is within budget (one over-long word
+ * aside). Without it an over-budget single piece reads to the caller as
+ * "short enough not to chunk" and the document is never chunked at all.
+ */
+function splitOversized(text: string, budget: number): string[] {
+  return splitSentences(text, budget).flatMap((piece) =>
+    tokens(piece) > budget ? splitWords(piece, budget) : [piece]
+  );
+}
+
 export function chunkTranscript(
   body: string,
   budgetTokens: number = DEFAULT_BUDGET
@@ -73,8 +115,19 @@ export function chunkTranscript(
   for (const span of paragraphSpans(body)) {
     const paragraph = body.slice(span.start, span.end);
     if (tokens(paragraph) > budgetTokens) {
-      close();
-      texts.push(...splitSentences(paragraph, budgetTokens));
+      // a runt accumulation flushed here becomes a 74-byte chunk next to an
+      // 88 KB one — carrying no context and useless as a citation unit. It
+      // is contiguous with this paragraph in the body, so fold it into the
+      // split instead. A substantial accumulation keeps its paragraph
+      // alignment and is flushed as its own chunk.
+      const acc: Span | null = open;
+      const runt =
+        acc !== null &&
+        tokens(body.slice(acc.start, acc.end)) <= budgetTokens * RUNT_SHARE;
+      const start = runt ? acc!.start : span.start;
+      if (!runt) close();
+      open = null;
+      texts.push(...splitOversized(body.slice(start, span.end), budgetTokens));
       continue;
     }
     if (open === null) {

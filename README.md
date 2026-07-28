@@ -19,9 +19,11 @@ data locations, and troubleshooting.
 
 ```
 mem query [text] [--kind k]... [--tag t]... [--status s] [--since iso] [--until iso]
-          [--hops 1..3] [--limit n] [--include-closed] [--human]
+          [--hops 1..3] [--limit n] [--include-closed] [--raw] [--human]
           # no text = recency listing; hits expand 1 hop over edges by default —
           # hops/via on each hit explain why it surfaced
+          # text is literal — pass a question or a slug verbatim; --raw opts in
+          # to FTS5 operator syntax (AND/OR/NOT/NEAR, prefix*, "phrases")
 mem related <id> [--hops 1..3] [--limit n]   # ranked neighborhood, no search text
 mem add <kind> --title t [--body md | --body-stdin] [--payload json]
           [--tag t]... [--link <id>:<rel>]... [--status s] [--occurred-at iso]
