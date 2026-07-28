@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- `source` payload gains three optional fields — `local_path`, `duration_seconds`, `has_transcript` (defect 04). The payload was closed over `url`/`source_type`/`author`/`published_at`, so an agent that found a source in `mem` had no way back to the file on disk: its only option was `mem get <id> --with-body`, pulling a whole transcript (215 KB for one long video) through the CLI and into context. `local_path` is treated as opaque — never resolved, normalized, or checked for existence — and is relative to a caller-owned root by convention, since an absolute path breaks the moment the tree is synced to another machine. `duration_seconds` is the natural signal for "3-minute clip or 3.5-hour lecture" before deciding what to fetch, and `has_transcript` lets a captionless podcast be recorded honestly rather than as an empty body that reads as a failed ingest. Additive and optional: no migration, and existing sources stay valid. The schema stays closed — an unknown key is still `VALIDATION_FAILED`.
+
 ### Changed — breaking
 
 - `mem add source --occurred-at` / `mem update <source> --occurred-at` now fail with `INVALID_ARGS`. Sources derive `occurred_at` from `payload.published_at` (SPEC §3.1: one mirror, no second knob) and the error names the field to use instead. Callers that passed `--occurred-at` explicitly — precisely because the mirror never fired — must move the value into the payload. Sources already stored without `occurred_at` are not backfilled: `mem update <id> --payload-merge '{"published_at":"…"}'` with the same value re-fires the mirror.

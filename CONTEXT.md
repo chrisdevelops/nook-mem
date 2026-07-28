@@ -26,7 +26,7 @@ A distilled claim, linked `derived_from` → its source(s), with an optional `co
 _Avoid_: fact, conclusion (as the node)
 
 **Source**:
-Provenance for external material — `source_type` is one of youtube/podcast/article/conversation, plus optional `url`/`author`/`published_at`. The trust-weighting premise (local sources over web search) rests on this structured origin. `published_at` is the node's `occurred_at`: it must be an ISO-8601 date (`2024-01-01`) or date-time (`2024-01-01T09:30:00Z`), the CLI mirrors it, and `--occurred-at` is refused so there is no second knob. Absent, recency falls back to import time.
+Provenance for external material — `source_type` is one of youtube/podcast/article/conversation, plus optional `url`/`author`/`published_at`. The trust-weighting premise (local sources over web search) rests on this structured origin. `published_at` is the node's `occurred_at`: it must be an ISO-8601 date (`2024-01-01`) or date-time (`2024-01-01T09:30:00Z`), the CLI mirrors it, and `--occurred-at` is refused so there is no second knob. Absent, recency falls back to import time. `local_path` records where the artifact lives on disk so a hit leads back to the file rather than dead-ending at a URL — opaque to the CLI, never resolved or checked, and relative to a caller-owned root by convention; `duration_seconds` and `has_transcript` carry the two per-source scalars that have no tag semantics.
 _Avoid_: link, reference (as the node — `references` is an edge)
 
 **Doc**:

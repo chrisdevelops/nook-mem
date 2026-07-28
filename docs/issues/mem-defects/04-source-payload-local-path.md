@@ -83,3 +83,38 @@ for here.
 ### Reproduction confirmed
 
 Yes — validation failure reproduced on v0.1.0 (`6c0e47c`).
+
+---
+
+## Resolution
+
+Fixed on branch `fork/strip-tracker`. Implemented exactly as specified — three
+`Type.Optional` additions to the TypeBox payload in `src/kinds/source.ts`, nothing else.
+
+**`local_path` is opaque.** Validation is a string check and no more: no existence check, no
+resolution, no normalization. A test pins this with a path that is relative, traverses upward,
+contains spaces, and does not exist (`"../not real/./a b/transcript.txt"`) — it round-trips
+byte-for-byte. The convention (relative to a caller-owned root, resolved by the caller) is
+documented in `CONTEXT.md` and the `docs/SPEC_FORK.md` payload table rather than enforced,
+which is what keeps `mem` out of the business of knowing the caller's tree.
+
+**`duration_seconds` is a plain `Type.Number()`** with no range constraint. A negative duration
+is nonsense, but the report asked for three fields and explicitly not for extra strictness
+("argue the fields, not the strictness"), so no bound was invented that the caller did not ask
+for.
+
+**No migration, and the schema stays closed.** `payload` is a JSON text column and all three
+fields are optional, so existing rows stay valid — confirmed by a test that adds a source with
+none of them. `additionalProperties: false` is untouched: a near-miss key (`transcript_path`)
+is still `VALIDATION_FAILED`. That test is worth keeping precisely because it passed _before_
+the change too — after it, it passes for the right reason rather than because the field set was
+empty.
+
+**Not implemented, as the report asks:** `format`, `topics`, `featured_with`, `chapters` (tag
+and edge material), `local_path` on other kinds, and any relaxation of the closed schema.
+
+**Tests:** `src/source-payload.test.ts` — round-trip through `get`, opaque path storage, wrong
+types rejected for all three (`local_path: 12`, `duration_seconds: "abc"`, `has_transcript:
+"yes"`), unknown key still rejected, all three omitted still valid, `mem kinds source` listing
+the new properties, and an `export` → `import` round-trip into a fresh store. Suite green:
+126 tests, typecheck clean.

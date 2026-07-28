@@ -29,6 +29,16 @@ export const source: KindDef = {
       ]),
       author: Type.Optional(Type.String()),
       published_at: Type.Optional(Type.String({ pattern: ISO_DATE })),
+      // Where the artifact lives on disk, so a hit leads back to the file
+      // instead of dead-ending at a URL. Opaque to mem: never resolved,
+      // normalized, or checked for existence. Relative to a caller-owned
+      // root by convention — an absolute path breaks the moment the tree is
+      // synced to another machine.
+      local_path: Type.Optional(Type.String()),
+      duration_seconds: Type.Optional(Type.Number()),
+      // A source can legitimately be metadata + audio with no transcript yet;
+      // recording that beats an empty body that reads as a failed ingest.
+      has_transcript: Type.Optional(Type.Boolean()),
     },
     { additionalProperties: false }
   ),

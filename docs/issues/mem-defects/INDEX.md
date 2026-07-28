@@ -10,12 +10,13 @@ Bodies follow the Agent Brief template already used by issue #3.
 
 ## Status (branch `fork/strip-tracker`, 2026-07-28)
 
-**Fixed: 01, 02, 03, 05, and 08 / issue #3** — every bug, with tests, a CHANGELOG entry, and a
-`Resolution` section at the foot of each report. Verified against the reports' own repro
-snippets on a throwaway `XDG_DATA_HOME`. Suite green: 119 tests, typecheck clean.
+**Fixed: 01, 02, 03, 04, 05, and 08 / issue #3** — every bug plus the first enhancement, each
+with tests, a CHANGELOG entry, and a `Resolution` section at the foot of its report. Verified
+against the reports' own repro snippets on a throwaway `XDG_DATA_HOME`. Suite green: 126 tests,
+typecheck clean. Issue #3 is closed on the tracker with `08` posted as a comment.
 
-**Still open: 04, 06, 07** — the three enhancements, and nothing else. Decisions already taken,
-so they do not need re-litigating when the work happens:
+**Still open: 06, 07** — two enhancements. Decisions already taken, so they do not need
+re-litigating when the work happens:
 
 - **06** — option **(A) document-frequency ceiling, plus inverse-frequency scoring** so a rare
   shared tag outranks a common one. Hoist `dfCeiling` so both candidate generators share one
@@ -34,7 +35,7 @@ meaning silently unless `--raw` is passed (with 08 / #3).
 | 01  | `01-chunker-zero-chunks.md`          | bug         | **high** | **fixed**               | A source with no sentence punctuation gets **0 chunks**; oversized paragraphs exceed the token budget without a hard cap   |
 | 02  | `02-delete-purge-orphan-chunks.md`   | bug         | **high** | **fixed**               | `delete` doesn't cascade to chunks; deleted and even purged documents stay fully searchable forever                        |
 | 03  | `03-update-stale-chunks.md`          | bug         | **high** | **fixed**               | `update --body` on a source doesn't re-chunk; recall returns text the source no longer contains                            |
-| 04  | `04-source-payload-local-path.md`    | enhancement | medium   | open                    | `source` payload is closed and has no way to record where the material lives locally                                       |
+| 04  | `04-source-payload-local-path.md`    | enhancement | medium   | **fixed**               | `source` payload is closed and has no way to record where the material lives locally                                       |
 | 05  | `05-source-occurred-at.md`           | bug         | medium   | **fixed**               | `source` never wires `occurredAtSource`, so `published_at` is not mirrored into `occurred_at` and recency scoring is wrong |
 | 06  | `06-suggest-structural-tag-noise.md` | enhancement | medium   | open (approach decided) | `suggest` is dominated by high-frequency structural tags — 70% noise measured on a real corpus                             |
 | 07  | `07-idempotent-upsert.md`            | enhancement | medium   | open (deferred)         | No dedupe key or upsert, so any repeatable bulk sync duplicates the whole graph                                            |
@@ -49,11 +50,10 @@ built on a chunk layer that can't be corrected.
 
 ## Filing
 
-**01, 02, 03, 05 and issue #3 are already fixed in the working tree** — file 01/02/03/05 only
-if you want the history on the tracker, and close them against the branch if you do. Issue #3
-already exists and should be closed against the branch; posting `08` as a comment first is
-still worth it, since it carries the resolution and the full test matrix. 04, 06 and 07 are
-the live ones.
+**01, 02, 03, 04, 05 and issue #3 are already fixed on the branch** — file 01–05 only if you
+want the history on the tracker, and close them against the branch if you do. Issue #3 is
+already filed and now closed, with `08` posted as a comment carrying the resolution and the
+full test matrix. 06 and 07 are the live ones.
 
 ```sh
 cd <nook-mem clone>
