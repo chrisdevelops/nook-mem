@@ -5,25 +5,87 @@ import type { Db } from "../sqlite";
 
 type Candidate = { src: string; dst: string; score: number; reason: string };
 
-/** Tag overlap between live nodes; score scales with the overlap count. */
-function sharedTagCandidates(db: Db): Candidate[] {
-  return db
-    .all(
-      `SELECT t1.node_id AS src, t2.node_id AS dst,
-              COUNT(*) AS overlap, MIN(t1.tag) AS tag
-       FROM tags t1
-       JOIN tags t2 ON t2.tag = t1.tag AND t1.node_id < t2.node_id
-       JOIN nodes a ON a.id = t1.node_id AND a.deleted_at IS NULL
-       JOIN nodes b ON b.id = t2.node_id AND b.deleted_at IS NULL
-       GROUP BY t1.node_id, t2.node_id
-       ORDER BY t1.node_id, t2.node_id`
-    )
-    .map((r) => ({
-      src: r.src as string,
-      dst: r.dst as string,
-      score: Math.min(1.0, 0.4 * (r.overlap as number)),
-      reason: `shared-tags:${r.tag as string}`,
-    }));
+/**
+ * The corpus both candidate generators measure frequency against: live
+ * non-chunk nodes. Chunk titles are mechanically near-identical siblings
+ * and their `part_of` edges already bind the family, so counting them
+ * would inflate the corpus without adding a document anyone searches for.
+ */
+type Corpus = {
+  nodes: { id: string; title: string }[];
+  /**
+   * A tag or title term on more than this many documents is corpus
+   * structure, not a similarity signal (T13.8) — and the source of the
+   * quadratic blowup: a tag on n nodes proposes n(n-1)/2 pairs. Defined
+   * once here so the two generators cannot drift apart.
+   */
+  dfCeiling: number;
+};
+
+function loadCorpus(db: Db): Corpus {
+  const nodes = db.all(
+    `SELECT id, title FROM nodes
+     WHERE deleted_at IS NULL AND kind != 'chunk' ORDER BY id`
+  ) as { id: string; title: string }[];
+  return { nodes, dfCeiling: Math.max(20, Math.ceil(nodes.length / 10)) };
+}
+
+/**
+ * Inverse document frequency of a shared tag, normalized so the rarest
+ * possible one — held by exactly the two nodes in the pair — weighs 1 and
+ * one held by the whole corpus weighs 0. Two nodes sharing `topic/k0rdent`
+ * are telling you something; two sharing `topic/ai` in an AI corpus are not.
+ */
+function tagWeight(df: number, corpusSize: number): number {
+  if (corpusSize <= 2) return 1;
+  const w = Math.log(corpusSize / df) / Math.log(corpusSize / 2);
+  return Math.min(1, Math.max(0, w));
+}
+
+/**
+ * Tag overlap between live nodes. A tag over the document-frequency ceiling
+ * is skipped outright — a namespace like `author/*` or `format/*` is corpus
+ * structure whose pairs the graph already encodes through the shared
+ * neighbour, and left unchecked it fills the whole review queue. Under the
+ * ceiling, score accumulates by inverse frequency, so a rare shared tag
+ * outranks a common one instead of every overlap saturating at 3.
+ */
+function sharedTagCandidates(db: Db, corpus: Corpus): Candidate[] {
+  const rows = db.all(
+    `WITH live_tags AS (
+       SELECT t.node_id, t.tag FROM tags t
+       JOIN nodes n ON n.id = t.node_id AND n.deleted_at IS NULL
+     ),
+     tag_df AS (
+       SELECT tag, COUNT(*) AS df FROM live_tags
+       GROUP BY tag HAVING COUNT(*) <= ?
+     )
+     SELECT t1.node_id AS src, t2.node_id AS dst, t1.tag AS tag, d.df AS df
+     FROM live_tags t1
+     JOIN live_tags t2 ON t2.tag = t1.tag AND t1.node_id < t2.node_id
+     JOIN tag_df d ON d.tag = t1.tag
+     ORDER BY t1.node_id, t2.node_id, d.df, t1.tag`,
+    corpus.dfCeiling
+  );
+
+  // rows arrive rarest-tag-first within a pair, so the first one names it
+  const byPair = new Map<string, Candidate>();
+  for (const r of rows) {
+    const src = r.src as string;
+    const dst = r.dst as string;
+    const key = `${src}|${dst}`;
+    const weight = tagWeight(r.df as number, corpus.nodes.length);
+    const seen = byPair.get(key);
+    if (seen) seen.score = Math.min(1.0, seen.score + 0.4 * weight);
+    else
+      byPair.set(key, {
+        src,
+        dst,
+        score: Math.min(1.0, 0.4 * weight),
+        reason: `shared-tags:${r.tag as string}`,
+      });
+  }
+  return [...byPair.values()];
 }
 
 /**
@@ -33,31 +95,22 @@ function sharedTagCandidates(db: Db): Candidate[] {
  * mechanically near-identical, and their `part_of` edges already bind
  * the family.
  */
-function ftsSimilarityCandidates(db: Db): Candidate[] {
-  const nodes = db.all(
-    `SELECT id, title FROM nodes
-     WHERE deleted_at IS NULL AND kind != 'chunk' ORDER BY id`
-  );
+function ftsSimilarityCandidates(db: Db, corpus: Corpus): Candidate[] {
   // invert to one FTS probe per DISTINCT term (#19): hot terms shared by
   // many titles previously re-ran the same query once per anchor
   const anchorsByTerm = new Map<string, string[]>();
-  for (const n of nodes) {
+  for (const n of corpus.nodes) {
     const terms = new Set(
-      ((n.title as string).toLowerCase().match(/[a-z0-9]{3,}/g) ?? []).slice(
-        0,
-        12
-      )
+      (n.title.toLowerCase().match(/[a-z0-9]{3,}/g) ?? []).slice(0, 12)
     );
     for (const term of terms) {
       const anchors = anchorsByTerm.get(term) ?? [];
-      anchors.push(n.id as string);
+      anchors.push(n.id);
       anchorsByTerm.set(term, anchors);
     }
   }
 
-  // a term in more than this many documents is corpus noise, not a
-  // similarity signal (T13.8) — and the source of the quadratic blowup
-  const dfCeiling = Math.max(20, Math.ceil(nodes.length / 10));
+  const dfCeiling = corpus.dfCeiling;
   const termsByPair = new Map<string, Set<string>>();
   for (const [term, anchors] of anchorsByTerm) {
     const matches = db.all(
@@ -108,9 +161,10 @@ function hasEdge(db: Db, a: string, b: string): boolean {
 }
 
 export function suggestCommand(db: Db, ctx: Context, limit?: number): unknown {
+  const corpus = loadCorpus(db);
   const candidates = [
-    ...sharedTagCandidates(db),
-    ...ftsSimilarityCandidates(db),
+    ...sharedTagCandidates(db, corpus),
+    ...ftsSimilarityCandidates(db, corpus),
   ];
 
   candidates.sort((a, b) => b.score - a.score);

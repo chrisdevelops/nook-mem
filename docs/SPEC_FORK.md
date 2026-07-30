@@ -120,7 +120,7 @@ src/report.test.ts
 ### 6.2 `src/commands/suggest.ts`
 
 - **Remove `temporalCandidates()`** entirely. It is hardcoded to `HEALTH_KINDS` (same-day/next-day correlation) and is health-shaped. Remove its `HEALTH_KINDS` import.
-- **Keep `sharedTagCandidates()` and `ftsSimilarityCandidates()`.** These are the general-purpose signals (tag overlap, FTS more-like-this with the `dfCeiling` corpus-noise guard). They are the suggestion engine for agent memory.
+- **Keep `sharedTagCandidates()` and `ftsSimilarityCandidates()`.** These are the general-purpose signals (tag overlap, FTS more-like-this). Both are guarded by the shared `dfCeiling` — a tag or title term on more than `max(20, ceil(live non-chunk nodes / 10))` documents is corpus structure, not similarity (defect 06) — and tag overlap scores by inverse frequency so a rare shared tag outranks a common one. They are the suggestion engine for agent memory.
 - Update the suggestion aggregator to call only the two surviving signals.
 
 > Preserve `temporalCandidates` in a branch or a `docs/` note. If a "what was I working on around the same time" signal is ever wanted, it is the template.

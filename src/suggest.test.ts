@@ -297,4 +297,95 @@ describe("Item 13 — suggester (suggest / review / accept / reject)", () => {
     ).created;
     expect(created).toBe(0);
   });
+
+  it("T13.9 a tag over the document-frequency ceiling is corpus structure, not similarity (defect 06)", async () => {
+    const ctx = makeTestContext();
+    const add = async (args: string[]) =>
+      JSON.parse((await runCommand(["add", ...args], ctx)).stdout);
+    // 22 items under one structural tag: pairwise that is 231 candidates, and
+    // every one of them already reaches the other through the shared tag
+    for (let i = 0; i < 22; i++) {
+      await add(["note", "--title", `Bulk item${i}`, "--tag", "author/x"]);
+    }
+    // two of them also share a genuinely rare topic — the signal `suggest` exists for
+    const a = await add([
+      "note",
+      "--title",
+      "Kordent mesh rollout",
+      "--tag",
+      "author/x",
+      "--tag",
+      "topic/k0rdent",
+    ]);
+    const b = await add([
+      "note",
+      "--title",
+      "Sourdough hydration",
+      "--tag",
+      "author/x",
+      "--tag",
+      "topic/k0rdent",
+    ]);
+
+    const created = JSON.parse(
+      (await runCommand(["suggest"], ctx)).stdout
+    ).created;
+    const pending = JSON.parse(
+      (await runCommand(["suggest", "review"], ctx)).stdout
+    ) as Array<{ src: string; dst: string; reason: string }>;
+
+    // 24 live nodes → ceiling 20; author/x sits on all 24 and proposes nothing
+    expect(created).toBe(1);
+    expect(pending).toHaveLength(1);
+    expect(pending[0]!.src).toBe(a.id);
+    expect(pending[0]!.dst).toBe(b.id);
+    expect(pending[0]!.reason).toBe("shared-tags:topic/k0rdent");
+  });
+
+  it("T13.10 a rarer shared tag outranks a common one (defect 06)", async () => {
+    const ctx = makeTestContext();
+    const add = async (args: string[]) =>
+      JSON.parse((await runCommand(["add", ...args], ctx)).stdout);
+    // under the ceiling, so still candidates — but a tag on 12 nodes is
+    // weaker evidence than one on 2
+    for (let i = 0; i < 12; i++) {
+      await add(["note", "--title", `Bulk item${i}`, "--tag", "format/talk"]);
+    }
+    // these two share both tags; the rare one is what makes them a pair
+    const a = await add([
+      "note",
+      "--title",
+      "Kordent mesh rollout",
+      "--tag",
+      "format/talk",
+      "--tag",
+      "topic/k0rdent",
+    ]);
+    const b = await add([
+      "note",
+      "--title",
+      "Sourdough hydration",
+      "--tag",
+      "format/talk",
+      "--tag",
+      "topic/k0rdent",
+    ]);
+
+    await runCommand(["suggest"], ctx);
+    const pending = JSON.parse(
+      (await runCommand(["suggest", "review"], ctx)).stdout
+    ) as Array<{ src: string; dst: string; score: number; reason: string }>;
+
+    // review orders by score, so the rare pair is what a human sees first,
+    // named for the tag that earned it the place
+    expect(pending[0]!.src).toBe(a.id);
+    expect(pending[0]!.dst).toBe(b.id);
+    expect(pending[0]!.reason).toBe("shared-tags:topic/k0rdent");
+    const rare = pending[0]!.score;
+    const common = pending.filter((s) =>
+      s.reason.startsWith("shared-tags:format/talk")
+    );
+    expect(common).not.toHaveLength(0);
+    for (const c of common) expect(c.score).toBeLessThan(rare);
+  });
 });

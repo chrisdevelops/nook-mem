@@ -132,3 +132,56 @@ sharing `topic/ai`. Optional; the ceiling delivers most of the benefit.
 Yes — counts above are measured from a real 352-node migrated store on v0.1.0 (`6c0e47c`).
 Reproducible synthetically: create 40 sources all tagged `author/x` plus 2 sharing
 `topic/rare`, run `mem suggest --limit 50`, and observe the queue fill with `author/x` pairs.
+
+---
+
+## Resolution
+
+Fixed on branch `fork/strip-tracker` (2026-07-30). Option **(A)** as recommended, plus the
+optional inverse-frequency scoring. Not (B): `mem` does not hardcode a caller's tag convention.
+
+**The ceiling is now one definition.** `loadCorpus(db)` in `src/commands/suggest.ts` returns
+the live non-chunk node set and `dfCeiling = max(20, ceil(nodes.length / 10))`; both candidate
+generators take that `Corpus`. `ftsSimilarityCandidates` lost its local copy of the expression
+and its own node query — otherwise untouched, as the report asks. `sharedTagCandidates` filters
+in SQL (`tag_df … HAVING COUNT(*) <= ?`) so an over-ceiling tag never generates the pairs at
+all rather than generating and discarding them.
+
+**Scoring.** Each shared tag under the ceiling contributes `0.4 × log(N/df) / log(N/2)`,
+clamped to [0,1] and summed across shared tags, still capped at 1.0. Normalized so the rarest
+possible shared tag (held by exactly the two nodes) weighs 1 and one held by the whole corpus
+weighs 0; `N ≤ 2` short-circuits to 1 to keep two-node stores working. The old flat 0.4 per
+overlap saturating at 3 is gone. `reason` names the **rarest** shared tag, not `MIN(tag)`
+alphabetically — for a pair sharing `format/talk` and `topic/k0rdent`, the second one is what
+actually made them a pair.
+
+Zero-weight candidates (a tag on every node of a small corpus) are still emitted rather than
+dropped: they sort last and are the first thing `--limit` cuts, and silently dropping them
+would go beyond the documented ceiling.
+
+**Two-hop suppression was not implemented** — the report's optional third measure. The ceiling
+removes the sibling-pair class it targeted, and the shared-neighbour check is materially more
+expensive. On the record as still available if a hub tag ever slips under the ceiling.
+
+**Existing `link_suggestions` rows are left as they are.** No mass `status = 'rejected'`
+update: `suggest` never revisits a pair that already has a row, so the old noise neither grows
+nor re-scores, and mass-rejecting would destroy a reviewer's queue state to fix cosmetics.
+
+**Verified against the report's own synthetic repro** (40 sources tagged `author/x` +
+`format/video`, 2 of them also sharing `topic/rare`, on a throwaway `XDG_DATA_HOME`):
+
+|        | `suggest --limit 50`          | breakdown                                                                |
+| ------ | ----------------------------- | ------------------------------------------------------------------------ |
+| before | `{"created":50,"pending":50}` | 50 × `shared-tags:author/x` @ 0.8; `topic/rare` never reached the window |
+| after  | `{"created":1,"pending":1}`   | 1 × `shared-tags:topic/rare` @ 0.4                                       |
+
+**Tests** (`src/suggest.test.ts`, both confirmed red against the pre-fix file):
+
+- **T13.9** — 24 live nodes, `author/x` on all 24 (ceiling 20) yields **no** candidates, while
+  `topic/k0rdent` on 2 of them still does: `created` 276 → 1, and the surviving row names the
+  rare tag. Covers acceptance criteria 1, 2 and 3.
+- **T13.10** — under the ceiling, a pair sharing `topic/k0rdent` (df 2) outranks the pairs
+  sharing `format/talk` (df 14), leads `suggest review`, and is named for the rare tag.
+
+Suite green: 128 tests, typecheck clean. T13.3–T13.8 unchanged and passing, so the `hasEdge`
+guard and the FTS path still behave as before.
