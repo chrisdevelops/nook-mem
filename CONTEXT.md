@@ -11,6 +11,10 @@ _Avoid_: type, category, schema (alone)
 **Tag**:
 Free vocabulary attached to a node. Topics, domains, and hierarchies (`topic/<slug>/…`) live here, not in kinds.
 
+**Dedupe key**:
+Caller-owned identity for a node — a URL, a file path, a stable slug — unique per kind. What the key _means_ is the caller's decision; `mem` only enforces uniqueness. Its presence turns `add` into an upsert, which is how a caller whose system of record lives outside `mem` re-runs an ingest without duplicating the graph. Distinct from the node id, which `mem` mints and never reuses.
+_Avoid_: external id, slug (alone)
+
 The kind set is deliberately small (6) — a shared filing vocabulary for agent memory, not a tracker. Structural meaning lives in edges and tags; kinds are filing guidance. (This repo is a fork that stripped the original health/finance tracker kinds — see `docs/SPEC_FORK.md`.)
 
 **Note**:

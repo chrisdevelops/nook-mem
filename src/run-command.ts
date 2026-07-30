@@ -102,6 +102,7 @@ export async function runCommand(
     .option("--link <id:rel>", "edge to an existing node (repeatable)")
     .option("--status <status>", "lifecycle status")
     .option("--occurred-at <iso>", "when it happened")
+    .option("--dedupe-key <key>", "caller-owned identity; re-adding upserts")
     .action(
       (
         kind: string,
@@ -114,10 +115,20 @@ export async function runCommand(
           link?: string | string[];
           status?: string;
           occurredAt?: string;
+          dedupeKey?: string;
         }
       ) => {
         if (typeof opts.title !== "string" || opts.title === "") {
           throw new UserError("INVALID_ARGS", "--title is required");
+        }
+        if (
+          opts.dedupeKey !== undefined &&
+          (typeof opts.dedupeKey !== "string" || opts.dedupeKey === "")
+        ) {
+          throw new UserError(
+            "INVALID_ARGS",
+            "--dedupe-key must be a non-empty string"
+          );
         }
         let body = opts.body;
         if (opts.bodyStdin) {
@@ -139,6 +150,7 @@ export async function runCommand(
             links: many(opts.link).map(parseLinkFlag),
             status: opts.status,
             occurredAt: opts.occurredAt,
+            dedupeKey: opts.dedupeKey,
           })
         )();
       }

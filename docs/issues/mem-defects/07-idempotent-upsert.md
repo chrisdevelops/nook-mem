@@ -118,3 +118,60 @@ and document it.
 ### Reproduction confirmed
 
 Yes — duplicate creation on v0.1.0 (`6c0e47c`); `add.ts` contains no lookup before insert.
+
+---
+
+## Resolution
+
+Fixed on branch `fork/strip-tracker` (2026-07-30). Option **(A)** as recommended — `mem add
+--dedupe-key <key>`, not a separate `mem upsert` command: the mechanics are identical and a
+near-duplicate command surface is the larger cost. `add` without the flag is untouched, and its
+response is byte-for-byte what it was.
+
+**Decisions the report left open, with the calls made:**
+
+| Question                    | Call                                                                                       |
+| --------------------------- | ------------------------------------------------------------------------------------------ |
+| Key storage                 | Explicit `nodes.dedupe_key` + `UNIQUE(kind, dedupe_key)` (migration `003`), as recommended |
+| Tags                        | Reconciled — the passed set is the complete set, dropped tags are removed                  |
+| Links                       | Additive only; a repeated `--link` is a no-op, not `DUPLICATE_EDGE`                        |
+| Key held by a deleted node  | `NOT_FOUND` naming the node to `mem restore`; never resurrected, never duplicated          |
+| Import collision (diff. id) | Line skipped wholly and counted as `dedupe_conflicts`                                      |
+
+**Identity spans deleted rows.** The unique index covers every row, so a soft-deleted node keeps
+its claim on the key until restored or purged — that is what makes the refusal enforceable by
+SQLite rather than by application logic. SQLite treats NULLs as distinct in a unique index, so
+unkeyed nodes (everything written before `003`, and every `add` without the flag) are unaffected
+and may still duplicate freely.
+
+**The upsert is a replace, not a merge.** `update` takes `--payload-merge` because it patches;
+an upsert states the finished state, so an omitted payload field is a removed field. The
+`published_at → occurred_at` mirror (defect 05) re-fires on the new payload.
+
+**Chunks.** An unchanged body is a no-op, so re-syncing an unmoved corpus reassigns no chunk ids;
+a changed body goes through `rebuildSourceChunks` from report 03. A **title-only** change leaves
+chunk titles (`<source title> (n/total)`) stale — deliberate, matching `update --title`, since
+rebuilding for a display string would churn every id in the family.
+
+**Verified against the report's own repro** on a throwaway `XDG_DATA_HOME`:
+
+|                      | two adds, same payload           | store                            |
+| -------------------- | -------------------------------- | -------------------------------- |
+| no key (unchanged)   | two ids, no warning              | `{"source":2}`                   |
+| `--dedupe-key <url>` | same id, second `upserted: true` | `{"source":1}`, `mem query` once |
+
+Also verified that migration `003` applies to a store written by the previous commit, that its
+keyless nodes keep `dedupe_key = null`, and that the deleted-node path errors and then succeeds
+after `mem restore`.
+
+**Tests** — `src/dedupe.test.ts` (11 new) plus `T9.6` in `src/portability.test.ts`, covering every
+acceptance criterion above, and additionally: a failed upsert (bad `--link`) leaves the existing
+node untouched, an empty `--dedupe-key` is `INVALID_ARGS`, and a 5-item bulk load run twice leaves
+exactly 5 nodes with no stray chunks. Suite green: 140 tests, typecheck clean.
+
+**Known gap, deliberately not closed.** There is no way to attach a dedupe key to a node that
+already exists — `update` has no `--dedupe-key`. A caller that ingested before adopting keys
+therefore duplicates its corpus once on the first keyed run; issue #2 (`mem merge <keep> <dupe>`)
+remains the repair path, as the report's `Related` note anticipated. Adding `update --dedupe-key`
+would close it and is a small change, but it is outside this report's acceptance criteria and
+carries its own conflict semantics, so it is left as a follow-up.

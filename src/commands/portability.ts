@@ -24,7 +24,7 @@ export function exportCommand(db: Db, args: ExportArgs): string {
     params.push(args.since);
   }
   const rows = db.all(
-    `SELECT id, kind, title, body, payload, status, occurred_at, created_at, updated_at, deleted_at
+    `SELECT id, kind, title, body, payload, status, occurred_at, dedupe_key, created_at, updated_at, deleted_at
      FROM nodes WHERE ${where.join(" AND ")} ORDER BY id`,
     ...params
   );
@@ -65,6 +65,13 @@ type ExportLine = {
  * then suggestion rows — in-file order never matters. Lines whose id (or
  * suggestion pair) already exists are skipped wholly; edges and suggestions
  * with a missing endpoint are skipped and counted, never an error.
+ *
+ * A line whose dedupe key is already held by a *different* id is skipped the
+ * same way and counted as `dedupe_conflicts` (defect 07). Import must not be
+ * the hole that reintroduces the duplicates `--dedupe-key` prevents, and the
+ * incoming node cannot land keyless without quietly forfeiting the identity
+ * a later upsert would look it up by — so the whole line is refused, loudly
+ * enough to see in the response.
  */
 export function importCommand(db: Db, file: string): unknown {
   const allLines: ExportLine[] = readFileSync(file, "utf8")
@@ -78,6 +85,7 @@ export function importCommand(db: Db, file: string): unknown {
 
   let imported = 0;
   let skipped = 0;
+  let dedupeConflicts = 0;
   let edgesSkipped = 0;
   let suggestionsSkipped = 0;
 
@@ -90,9 +98,23 @@ export function importCommand(db: Db, file: string): unknown {
         skipped++;
         continue;
       }
+      // exports predating defect 07 carry no dedupe_key at all
+      const dedupeKey = (n.dedupe_key ?? null) as string | null;
+      // the id check above already returned, so any hit here is a different id
+      if (
+        dedupeKey !== null &&
+        db.get(
+          "SELECT 1 AS x FROM nodes WHERE kind = ? AND dedupe_key = ?",
+          n.kind,
+          dedupeKey
+        )
+      ) {
+        dedupeConflicts++;
+        continue;
+      }
       db.run(
-        `INSERT INTO nodes (id, kind, title, body, payload, status, occurred_at, created_at, updated_at, deleted_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO nodes (id, kind, title, body, payload, status, occurred_at, dedupe_key, created_at, updated_at, deleted_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         n.id,
         n.kind,
         n.title,
@@ -100,6 +122,7 @@ export function importCommand(db: Db, file: string): unknown {
         JSON.stringify(n.payload),
         n.status,
         n.occurred_at,
+        dedupeKey,
         n.created_at,
         n.updated_at,
         n.deleted_at
@@ -177,6 +200,7 @@ export function importCommand(db: Db, file: string): unknown {
   return {
     imported,
     skipped,
+    dedupe_conflicts: dedupeConflicts,
     edges_skipped: edgesSkipped,
     suggestions_skipped: suggestionsSkipped,
   };

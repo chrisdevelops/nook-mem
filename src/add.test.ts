@@ -20,6 +20,7 @@ describe("Item 5 — add (capture & find slice)", () => {
       payload: {},
       status: null,
       tags: [],
+      dedupe_key: null,
       occurred_at: null,
       created_at: "2026-01-01T00:00:00.000Z",
       updated_at: "2026-01-01T00:00:00.000Z",

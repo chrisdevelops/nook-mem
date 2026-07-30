@@ -28,7 +28,7 @@ describe("Item 2 — migrations", () => {
       .all("SELECT version FROM schema_migrations ORDER BY version")
       .map((r) => r.version);
     db.close();
-    expect(versions).toEqual([1, 2]);
+    expect(versions).toEqual([1, 2, 3]);
   });
 
   it("T2.2 idempotent — second run performs no migration writes", async () => {

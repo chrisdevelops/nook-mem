@@ -65,6 +65,7 @@ describe("Item 9 — stats / export / import / backup", () => {
     expect(JSON.parse(imported.stdout)).toEqual({
       imported: 8,
       skipped: 0,
+      dedupe_conflicts: 0,
       edges_skipped: 0,
       suggestions_skipped: 0,
     });
@@ -120,6 +121,7 @@ describe("Item 9 — stats / export / import / backup", () => {
     expect(JSON.parse(res.stdout)).toEqual({
       imported: 1,
       skipped: 0,
+      dedupe_conflicts: 0,
       edges_skipped: 1,
       suggestions_skipped: 0,
     });
@@ -222,6 +224,7 @@ describe("Item 9 — stats / export / import / backup", () => {
     expect(res).toEqual({
       imported: 1,
       skipped: 0,
+      dedupe_conflicts: 0,
       edges_skipped: 0,
       suggestions_skipped: 1,
     });
@@ -256,9 +259,78 @@ describe("Item 9 — stats / export / import / backup", () => {
     expect(JSON.parse(res.stdout)).toEqual({
       imported: 0,
       skipped: 8,
+      dedupe_conflicts: 0,
       edges_skipped: 0,
       suggestions_skipped: 0,
     });
+  });
+
+  it("T9.6 dedupe keys round-trip; a colliding line is refused and counted (defect 07)", async () => {
+    const { writeFileSync } = await import("node:fs");
+    const ctx = makeTestContext();
+    await runCommand(
+      [
+        "add",
+        "source",
+        "--title",
+        "Deep Dive into LLMs",
+        "--payload",
+        '{"source_type":"youtube"}',
+        "--dedupe-key",
+        "https://youtu.be/7xTGNNLPyMI",
+      ],
+      ctx
+    );
+
+    const exported = (await runCommand(["export"], ctx)).stdout;
+    expect(JSON.parse(exported).node.dedupe_key).toBe(
+      "https://youtu.be/7xTGNNLPyMI"
+    );
+
+    // into an empty store the key survives, so the copy stays idempotent
+    const copy = makeTestContext();
+    const file = `${copy.dbPath}.export.jsonl`;
+    writeFileSync(file, exported);
+    expect(
+      JSON.parse((await runCommand(["import", file], copy)).stdout)
+    ).toMatchObject({ imported: 1, dedupe_conflicts: 0 });
+    const reAdd = JSON.parse(
+      (
+        await runCommand(
+          [
+            "add",
+            "source",
+            "--title",
+            "Deep Dive into LLMs",
+            "--payload",
+            '{"source_type":"youtube"}',
+            "--dedupe-key",
+            "https://youtu.be/7xTGNNLPyMI",
+          ],
+          copy
+        )
+      ).stdout
+    );
+    expect(reAdd).toMatchObject({ id: testId(1), upserted: true });
+
+    // a *different* id claiming the same key must not slip in behind import
+    const foreign = JSON.stringify({
+      node: {
+        ...JSON.parse(exported).node,
+        id: "FOREIGNID0000000000000001",
+        title: "Same video, another agent's id",
+      },
+      edges_out: [],
+      tags: [],
+    });
+    const clash = `${copy.dbPath}.clash.jsonl`;
+    writeFileSync(clash, foreign);
+
+    const res = JSON.parse((await runCommand(["import", clash], copy)).stdout);
+    expect(res).toMatchObject({ imported: 0, skipped: 0, dedupe_conflicts: 1 });
+    expect(
+      (await runCommand(["get", "FOREIGNID0000000000000001"], copy)).exitCode
+    ).toBe(1);
   });
 
   it("T9.4 export filters by kind", async () => {

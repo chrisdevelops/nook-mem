@@ -27,6 +27,9 @@ mem query [text] [--kind k]... [--tag t]... [--status s] [--since iso] [--until 
 mem related <id> [--hops 1..3] [--limit n]   # ranked neighborhood, no search text
 mem add <kind> --title t [--body md | --body-stdin] [--payload json]
           [--tag t]... [--link <id>:<rel>]... [--status s] [--occurred-at iso]
+          [--dedupe-key k]   # caller-owned identity, unique per kind: re-adding
+                             # the same key upserts that node instead of
+                             # appending a second one, so an ingest is re-runnable
 mem get <id> [--with-edges] [--with-body]
 mem update <id> [--title t] [--body md] [--payload-merge json] [--status s]
 mem link <src> <dst> <rel>   |   mem unlink <src> <dst> <rel>
@@ -44,6 +47,8 @@ Relations: `references` `relates_to` `derived_from` `about` `part_of` `blocks` `
 Wikilinks: `[[<id>]]` or `[[Exact Title]]` in a body becomes a `references` edge on add and body update (exact title match against live nodes — never guesses). Misses are returned as `unresolved_links` and are **not** retried when the target appears later: repair them now, while you know what they meant.
 
 Ideas: create one `idea` anchor node; later fragments are `note`s linked `part_of` → the anchor (search for it first — never edit the anchor's body). Group constellations with hierarchical tags (`story/<slug>/...`).
+
+Repeatable ingest: when the system of record lives outside `mem` (a content repo, a scraper, a notes tree), pass `--dedupe-key` — a URL, a file path, a stable slug. Re-running the load updates in place and returns `upserted: true` with the original id. On that path the input is the **whole node**: title, body, payload, status and tags are replaced, so a tag you stop sending is removed. Links stay additive (an edge another agent added is not yours to remove), and a key held by a soft-deleted node errors rather than resurrecting it — `mem restore <id>` first. `mem get` returns `dedupe_key`, so identity is verifiable without a caller-side ledger.
 
 Examples:
 
