@@ -1,6 +1,8 @@
 # Changelog
 
-## [Unreleased]
+## [0.2.0] — 2026-07-30
+
+The eight defect reports from the `genius-distill` migration evaluation, closed: the chunk lifecycle family (01, 02, 03), source provenance (04, 05), suggester noise (06), idempotent upsert (07), and the FTS syntax leak (issue #3 / 08). MINOR over v0.1.0 — pre-1.0, so the three CLI-breaking changes ride a minor bump rather than a major one; each is listed under "Changed — breaking" below, and `--occurred-at` on a `source` plus non-literal `mem query` text are the two most likely to bite an existing caller. Schema migrations `002` (orphan-chunk repair) and `003` (dedupe key) apply automatically on first open and need no action.
 
 ### Added
 
